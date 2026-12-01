@@ -1,0 +1,73 @@
+{
+    "_comment": "Comodidades del hostel que el bot puede describir con fotos por WhatsApp. Cada 'slug' se usa como clave en send_facility_info(). 'images' acepta links a FOTOS de Google Drive (shared 'cualquiera con el enlace'). Las fotos se descargan a whatsapp/photos/<slug>-N.jpg la primera vez que se las usa y se refrescan cada 30 días. El campo 'description' se usa como caption de la primera foto.",
+    "facilities": [
+        {
+            "slug": "living",
+            "names": { "es": "Living / Sala de estar", "en": "Living Room", "pt": "Sala de estar" },
+            "description": {
+                "es": "Living acogedor para relajarse, leer un libro o compartir un mate con otros huéspedes. 🛋️",
+                "en": "Cozy living room to relax, read or share a mate with other travelers. 🛋️",
+                "pt": "Sala de estar aconchegante para relaxar, ler ou compartilhar um mate. 🛋️"
+            },
+            "images": [
+                "https://drive.google.com/file/d/1Igv-bSjdryOmZd829jRjNYO7Cb6jrNdh/view?usp=sharing"
+            ],
+            "more_url": "https://hostelplaza.com.ar/area/living"
+        },
+        {
+            "slug": "tv-room",
+            "names": { "es": "Sala de TV", "en": "TV Room", "pt": "Sala de TV" },
+            "description": {
+                "es": "Sala de TV con pantalla grande para pelis, partidos y series. Ideal para días de lluvia. 📺",
+                "en": "TV room with a big screen for movies, football and series marathons — perfect for rainy days. 📺",
+                "pt": "Sala de TV com tela grande para filmes, futebol e séries. 📺"
+            },
+            "images": [
+                "https://drive.google.com/file/d/1hoEelSFtEa3TIPVDU0amvOLLQQ96lGd7/view?usp=sharing",
+                "https://drive.google.com/file/d/1_4VTNM3U6-VX3PtDPDT_GnIoFOmHbETB/view?usp=sharing"
+            ],
+            "more_url": "https://hostelplaza.com.ar/area/tv-room"
+        },
+        {
+            "slug": "cowork",
+            "names": { "es": "Cowork", "en": "Cowork space", "pt": "Cowork" },
+            "description": {
+                "es": "Rincón tranquilo con escritorios, enchufes y WiFi rápido para trabajar remoto. Perfecto para nómadas digitales. 💼",
+                "en": "Quiet corner with desks, plugs and fast WiFi for remote work. Perfect for digital nomads. 💼",
+                "pt": "Canto tranquilo com mesas, tomadas e WiFi rápido para trabalho remoto. 💼"
+            },
+            "images": [
+                "https://drive.google.com/file/d/1ajkL-rZA2ssnRJYB19WefYJ5HzfNLFF4/view?usp=sharing"
+            ],
+            "more_url": "https://hostelplaza.com.ar/area/cowork"
+        },
+        {
+            "slug": "cocina",
+            "names": { "es": "Cocina", "en": "Kitchen", "pt": "Cozinha" },
+            "description": {
+                "es": "Cocina compartida completamente equipada: hornallas, horno, heladera y utensilios. Cociná a cualquier hora. 🍳",
+                "en": "Fully equipped shared kitchen with stoves, oven, fridge and all utensils — cook any time of day. 🍳",
+                "pt": "Cozinha compartilhada totalmente equipada: fogão, forno, geladeira e utensílios. 🍳"
+            },
+            "images": [
+                "https://drive.google.com/file/d/1a_WshiwYPH-W3vw-eY4UvNQD96TLW0wY/view?usp=sharing",
+                "https://drive.google.com/file/d/1-GugXZhqhuNbA6xPalNNho2Yuq9RGTWw/view?usp=sharing"
+            ],
+            "more_url": "https://hostelplaza.com.ar/area/cocina"
+        },
+        {
+            "slug": "patio",
+            "names": { "es": "Patio", "en": "Patio / Courtyard", "pt": "Pátio" },
+            "description": {
+                "es": "Patio colonial con sol, plantas y el mejor lugar para un asado. El alma de la casa. 🌿",
+                "en": "Colonial courtyard with sunshine, plants and the best spot for an asado — the soul of the house. 🌿",
+                "pt": "Pátio colonial com sol, plantas e o melhor lugar para um churrasco. 🌿"
+            },
+            "images": [
+                "https://drive.google.com/file/d/1Ms-r17X4PQCBgA1rMzkswh_29xVSBnNP/view?usp=sharing",
+                "https://drive.google.com/file/d/1Sqz2wqshuX2YCV2Iiu_DaHTb158WVUKG/view?usp=sharing"
+            ],
+            "more_url": "https://hostelplaza.com.ar/area/patio"
+        }
+    ]
+}

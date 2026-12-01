@@ -393,6 +393,24 @@ function hp_tools_definition(): array
             ],
         ],
         [
+            'name' => 'send_facility_info',
+            'description' => 'Envía fotos + una descripción breve de una comodidad del hostel al huésped (encolado: se manda DESPUÉS de tu respuesta de texto). Usar cuando el huésped pregunta por áreas comunes/servicios de forma general (sin estar en el flujo de reserva). Slugs disponibles hoy: "living" (sala de estar), "tv-room" (sala de TV), "cowork", "cocina" (kitchen), "patio". El tool mapea sinónimos frecuentes: "cocina"/"kitchen"→cocina, "patio"/"courtyard"/"asado"→patio, "cowork"/"workspace"/"wifi"→cowork, "sala"/"living"/"lounge"→living, "tv"/"pelis"/"movies"→tv-room. Devuelve ok:true si encontró la facility, ok:false si el slug no existe (en ese caso respondé con lo que sepas del FAQ y no reclames el tool).',
+            'input_schema' => [
+                'type' => 'object',
+                'properties' => [
+                    'facility' => [
+                        'type' => 'string',
+                        'description' => 'Slug de la comodidad: "living" | "tv-room" | "cowork" | "cocina" | "patio". Si el huésped mencionó otra cosa (baños, desayuno, lavandería) devolvé el slug más parecido o pasá el nombre tal cual — el tool valida.',
+                    ],
+                    'lang' => [
+                        'type' => 'string',
+                        'description' => 'Código de idioma para el caption/descripción: "es", "en" o "pt". Default "es".',
+                    ],
+                ],
+                'required' => ['facility'],
+            ],
+        ],
+        [
             'name' => 'send_closing_message',
             'description' => 'Envía (como mensaje de texto encolado DESPUÉS de tu respuesta) el mensaje de bienvenida/cierre de Hostel Plaza con la lista de servicios (Tour Planner, Cafetería, Cowork, Lavandería, Cocina y Parrilla, link para extender estadía, Instagram). Usar cuando: (a) el huésped confirma que va a reservar ("ok voy a reservar", "ya reservé", "gracias ya está"), (b) manda un código HP-XXXX como confirmación de reserva nueva, (c) la conversación se cierra con cordialidad ("gracias, nos vemos", "perfecto, listo"). NO usar en consultas en curso ni cuando queda algo pendiente. Se puede usar UNA SOLA VEZ por conversación — si el slot closing_message_sent ya está, no lo llames de nuevo.',
             'input_schema' => [
@@ -934,6 +952,68 @@ function hp_run_tool(string $name, array $input, string $phone): array
         return ['ok' => true, 'note' => 'Resumen encolado con botones Confirmar/Cancelar.'];
     }
 
+    if ($name === 'send_facility_info') {
+        $slug = strtolower(trim((string)($input['facility'] ?? '')));
+        $lang = strtolower(trim((string)($input['lang']     ?? 'es')));
+        if (!in_array($lang, ['es','en','pt'], true)) $lang = 'es';
+
+        // Mapeo informal de sinónimos frecuentes → slug canónico
+        $aliases = [
+            'kitchen' => 'cocina', 'cocina' => 'cocina', 'cook' => 'cocina',
+            'patio' => 'patio', 'courtyard' => 'patio', 'asado' => 'patio', 'parrilla' => 'patio',
+            'cowork' => 'cowork', 'coworking' => 'cowork', 'workspace' => 'cowork',
+            'office' => 'cowork', 'wifi' => 'cowork', 'desks' => 'cowork',
+            'living' => 'living', 'lounge' => 'living', 'sala' => 'living',
+            'sala de estar' => 'living', 'living room' => 'living',
+            'tv' => 'tv-room', 'tv room' => 'tv-room', 'tv-room' => 'tv-room',
+            'sala de tv' => 'tv-room', 'pelis' => 'tv-room', 'movies' => 'tv-room',
+        ];
+        $resolved = $aliases[$slug] ?? $slug;
+
+        $facility = hp_facility_find($resolved);
+        if (!$facility) {
+            return [
+                'ok'       => false,
+                'error'    => "No tengo fotos de '{$slug}' en facilities.json.",
+                'hint'     => 'Respondé con la info general que sepas del FAQ; no pidas disculpas por el tool.',
+                'available_slugs' => array_map(fn($f) => $f['slug'] ?? '', hp_load_facilities()),
+            ];
+        }
+
+        $urls = hp_facility_ensure_images($facility);
+        if (empty($urls)) {
+            return [
+                'ok'    => false,
+                'error' => "No pude preparar las fotos de '{$resolved}' (fetch falló y no hay cache local).",
+                'hint'  => 'Respondé con la descripción textual nomás.',
+                'description' => hp_facility_pick_lang($facility['description'] ?? [], $lang),
+                'more_url'    => $facility['more_url'] ?? '',
+            ];
+        }
+
+        // Caption solo en la primera foto; las demás van sin caption para no
+        // repetir texto en el chat.
+        $caption = hp_facility_pick_lang($facility['description'] ?? [], $lang);
+        $first   = true;
+        foreach ($urls as $u) {
+            hp_queue_after_reply($phone, [
+                'kind'    => 'image',
+                'url'     => $u,
+                'caption' => $first ? $caption : null,
+            ]);
+            $first = false;
+        }
+
+        return [
+            'ok'           => true,
+            'facility'     => $resolved,
+            'name'         => hp_facility_pick_lang($facility['names'] ?? [], $lang),
+            'images_sent'  => count($urls),
+            'more_url'     => $facility['more_url'] ?? '',
+            'instruction'  => 'Las fotos ya están encoladas — se envían después de tu respuesta. En tu mensaje de texto NO describas la foto (el caption ya lo hace). Mandá UNA línea cordial tipo "Te paso unas fotos 👇" o acompañá con el link a '. ($facility['more_url'] ?? 'nuestro sitio') .' para ver más.',
+        ];
+    }
+
     if ($name === 'send_closing_message') {
         $slots = hp_get_slots($phone);
         if (!empty($slots['closing_message_sent_at'])) {
@@ -1250,6 +1330,27 @@ ESTILO:
 - Si te preguntan algo que NO está en el FAQ ni es sobre reservas, decí que no sabés
   y derivá a {$h['website']} — mencioná al staff (+54 9 2615 37-2767) SOLO si está
   ABIERTO ahora según status; si no, ofrecé responder mañana o email/web.
+
+CONSULTAS SOBRE COMODIDADES / ÁREAS COMUNES (REGLA):
+Cuando el huésped pregunta por una comodidad general del hostel SIN estar en un
+flujo de reserva ("cómo es la cocina?", "tienen cowork?", "me mostrás el patio?",
+"onda la sala de estar?"), llamá `send_facility_info(facility=<slug>, lang=<ES/EN/PT>)`.
+Slugs hoy: "living", "tv-room", "cowork", "cocina", "patio".
+
+Sinónimos que podés pasar (el tool los resuelve): "kitchen"→cocina, "lounge"→living,
+"courtyard"/"asado"→patio, "workspace"→cowork, "tv"/"movies"→tv-room.
+
+Comportamiento del tool:
+- Encola 1-2 fotos (con caption en el idioma del huésped) + devuelve la descripción.
+- Tu respuesta de texto debe ser corta y amable: "Te paso unas fotos 👇" o similar,
+  y si querés sumá el `more_url` que devuelve. **NO describas la foto** (el caption lo hace).
+- Si devuelve `ok:false` → usá la info general del FAQ y respondé sin pedir disculpas
+  por el tool (el huésped no sabe que existe).
+- Si devuelve `ok:true` con `images_sent=0` → describí con palabras usando el campo
+  `description` que devolvió; aclará que no tenés fotos a mano.
+
+NO uses este tool para mostrar habitaciones (eso lo hace el wizard web). NO lo uses
+en medio del flujo asistido de reserva (ahí el huésped ya decidió y no quiere fotos).
 
 CONSULTAS SOBRE PRECIOS (REGLA DURA — leer y cumplir al pie de la letra):
 El único precio que el bot "conoce" de una habitación es el que BananaDesk devolvió
@@ -1784,6 +1885,126 @@ function hp_terms_as_text(): string
     return implode("\n", $out);
 }
 
+/* ---------- Facilities (fotos de áreas comunes del hostel) ---------- */
+
+const HP_FACILITY_PHOTO_TTL = 2592000; // 30 días
+const HP_FACILITY_MAX_IMAGES = 2;      // máx fotos por consulta
+const HP_FACILITY_PUBLIC_URL_BASE = 'https://hostelplaza.com.ar/whatsapp/photos';
+
+function hp_load_facilities(): array
+{
+    static $cached = null;
+    if ($cached !== null) return $cached;
+    $path = __DIR__ . '/facilities.json';
+    if (!is_file($path)) { $cached = []; return $cached; }
+    $data = json_decode(file_get_contents($path), true);
+    $cached = (is_array($data) && isset($data['facilities']) && is_array($data['facilities']))
+        ? $data['facilities']
+        : [];
+    return $cached;
+}
+
+function hp_facility_find(string $slug): ?array
+{
+    $slug = strtolower(trim($slug));
+    foreach (hp_load_facilities() as $f) {
+        if (strtolower((string)($f['slug'] ?? '')) === $slug) return $f;
+    }
+    return null;
+}
+
+/**
+ * Extrae el ID de un link de Drive (file/d/ID/view, ?id=ID) o el ID directo.
+ */
+function hp_facility_drive_id(string $url): ?string
+{
+    $url = trim($url);
+    if (preg_match('#/file/d/([a-zA-Z0-9_-]+)#', $url, $m)) return $m[1];
+    if (preg_match('#[?&]id=([a-zA-Z0-9_-]+)#', $url, $m))  return $m[1];
+    if (preg_match('#^[a-zA-Z0-9_-]{15,}$#', $url))         return $url;
+    return null;
+}
+
+/**
+ * Asegura que las fotos de una facility estén descargadas en whatsapp/photos/.
+ * Devuelve array de URLs públicas listas para mandarse por WhatsApp.
+ * Refresca las fotos cada HP_FACILITY_PHOTO_TTL segundos. Si la descarga
+ * falla pero ya existe un archivo local anterior, se queda con el viejo.
+ */
+function hp_facility_ensure_images(array $facility): array
+{
+    $slug   = (string)($facility['slug'] ?? '');
+    $images = $facility['images'] ?? [];
+    if ($slug === '' || !is_array($images) || empty($images)) return [];
+
+    $dir = __DIR__ . '/photos';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+
+    $urls = [];
+    $n = 0;
+    foreach (array_slice($images, 0, HP_FACILITY_MAX_IMAGES) as $src) {
+        $n++;
+        $localFile = sprintf('%s/%s-%d.jpg', $dir, $slug, $n);
+        $publicUrl = sprintf('%s/%s-%d.jpg', HP_FACILITY_PUBLIC_URL_BASE, $slug, $n);
+
+        $needsFetch = !is_file($localFile)
+            || (time() - filemtime($localFile)) > HP_FACILITY_PHOTO_TTL;
+
+        if ($needsFetch) {
+            $driveId = hp_facility_drive_id((string)$src);
+            // Si es un link de Drive, usamos thumbnail (sirve JPEG). Si es una URL
+            // directa (http(s)://.../foto.jpg), la bajamos tal cual.
+            $fetchUrl = $driveId
+                ? 'https://drive.google.com/thumbnail?id=' . urlencode($driveId) . '&sz=w1600'
+                : (string)$src;
+            $ok = hp_facility_download_to($fetchUrl, $localFile);
+            if (!$ok && !is_file($localFile)) {
+                hp_log("facility {$slug} img#{$n}: fetch FAIL y no hay copia local — se omite");
+                continue;
+            }
+        }
+        $urls[] = $publicUrl;
+    }
+    return $urls;
+}
+
+function hp_facility_download_to(string $url, string $destFile): bool
+{
+    $ch = curl_init($url);
+    $fp = @fopen($destFile . '.tmp', 'wb');
+    if (!$fp) return false;
+    curl_setopt_array($ch, [
+        CURLOPT_FILE           => $fp,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_TIMEOUT        => 15,
+        CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; HostelPlaza-Bot/1.0)',
+    ]);
+    $ok   = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    fclose($fp);
+    if ($ok && $code >= 200 && $code < 300 && filesize($destFile . '.tmp') > 1024) {
+        @rename($destFile . '.tmp', $destFile);
+        return true;
+    }
+    @unlink($destFile . '.tmp');
+    return false;
+}
+
+/**
+ * Elige la descripción en el idioma indicado; fallback a 'es' y después a cualquiera.
+ */
+function hp_facility_pick_lang(array $node, string $lang): string
+{
+    if (!is_array($node)) return '';
+    if (isset($node[$lang]) && is_string($node[$lang])) return $node[$lang];
+    foreach (['es','en','pt'] as $l) {
+        if (isset($node[$l]) && is_string($node[$l])) return $node[$l];
+    }
+    return '';
+}
+
 /**
  * Marca que después de responderle al huésped hay que mandarle un segundo
  * mensaje con botones ofreciendo asistencia para reservar.
@@ -1848,6 +2069,16 @@ function hp_dispatch_queued_item(string $phone, array $item): void
     }
     if ($kind === 'text') {
         wa_send_text($cfg, $phone, (string)($item['body'] ?? ''));
+        return;
+    }
+    if ($kind === 'image') {
+        $url     = (string)($item['url']     ?? '');
+        $caption = $item['caption'] ?? null;
+        if ($url === '') { hp_log('queued image sin url — se omite'); return; }
+        $send = wa_send_image($cfg, $phone, $url, $caption);
+        if (!$send['ok']) {
+            hp_log("queued image FAIL: code={$send['code']} url={$url} body=" . substr((string)$send['body'], 0, 300));
+        }
         return;
     }
     hp_log("dispatch_queued_item: kind desconocido '{$kind}'");
