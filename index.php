@@ -322,7 +322,7 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
                 <div class="event-card snap-start shrink-0 bg-white rounded-[2rem] shadow-xl border border-slate-100 overflow-hidden group relative flex flex-col h-[400px]">
 
                     <div class="relative h-[300px] w-full overflow-hidden">
-                        <img src="<?php echo htmlspecialchars($pevent['image'] ?? ''); ?>" alt="Event" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" onerror="this.src='https://images.unsplash.com/photo-1504609774528-6d4b83740ed1?q=80&w=800&auto=format&fit=crop'">
+                        <img src="<?php echo htmlspecialchars($pevent['image'] ?? ''); ?>" alt="Event" loading="lazy" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 400 300%22><rect fill=%22%23e9ecef%22 width=%22400%22 height=%22300%22/><text x=%22200%22 y=%22160%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-size=%2218%22 fill=%22%23888%22>Hostel Plaza</text></svg>'">
 
                         <div class="absolute top-4 left-4 bg-white/95 backdrop-blur-sm text-slate-900 flex flex-col items-center justify-center w-14 h-16 rounded-xl shadow-lg border border-slate-100/50 z-10">
                             <span class="font-serif font-bold text-2xl leading-none mt-1 text-teal"><?php echo htmlspecialchars($day); ?></span>

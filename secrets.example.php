@@ -48,4 +48,9 @@ return [
     'cafeteria_pass' => '',
     'cafeteria_admin_user' => '',
     'cafeteria_admin_pass' => '',
+
+    // Insights del bot de WhatsApp (/insights) — login propio, independiente
+    // del de staff/admin y cafetería. Ver insights.php.
+    'insights_user' => '',
+    'insights_pass' => '',
 ];
