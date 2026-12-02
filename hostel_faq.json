@@ -9,7 +9,11 @@
             "items": [
                 {
                     "q": "What are the check-in and check-out times?",
-                    "a": "Check-in is from 3:00 PM to 11:30 PM. Check-out is from 7:00 AM to 10:00 AM. If you plan to arrive after 11:30 PM, please let us know in advance so we can arrange late check-in. Free luggage storage if you arrive early"
+                    "a": "Check-in is from 3:00 PM to 11:30 PM. Check-out is at 11:00 AM. If you plan to arrive after 11:30 PM, please let us know in advance so we can arrange late check-in. Free luggage storage if you arrive early"
+                },
+                {
+                    "q": "Do you have early check-in available?",
+                    "a": "Yes! We offer early check-in subject to availability. Hostel Plaza is not responsible for any loss or damage to luggage stored in the luggage room. We recommend using <a href=\"https://bounce.com/s/location/d6a41810-df04-4ef0-9ae3-ee1a9e564e3f?_aid=1be92827-c3d7-4651-835b-d6ccb1b5bc99&from=2026-08-14T0000&query=Mendoza&ref=5MADS458065823323850&selectedStoreId=d6a41810-df04-4ef0-9ae3-ee1a9e564e3f&to=2026-08-14T0000&standardBags=0&compactBags=1&oddsizeBags=0\" class=\"text-blue-500 hover:underline\">Bounce</a> to secure your luggage."
                 },
                 {
                     "q": "Where exactly is the hostel located?",

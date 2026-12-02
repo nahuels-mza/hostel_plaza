@@ -32,6 +32,33 @@ function hp_log(string $msg): void
     hp_write_log('whatsapp', $msg);
 }
 
+/* ---------- Helper país por prefijo telefónico ---------- */
+
+/**
+ * Deduce el nombre del país del huésped a partir de su número E.164 (sin '+').
+ * Prefijos frecuentes; si no matchea devuelve ''.
+ */
+function hp_country_from_phone(string $phone): string
+{
+    $p = preg_replace('/[^0-9]/', '', $phone);
+    $map = [
+        '598' => 'Uruguay', '595' => 'Paraguay', '593' => 'Ecuador',
+        '591' => 'Bolivia', '569' => 'Chile',    '506' => 'Costa Rica',
+        '507' => 'Panamá',  '502' => 'Guatemala',
+        '58'  => 'Venezuela', '57' => 'Colombia', '56' => 'Chile',
+        '55'  => 'Brasil',    '54' => 'Argentina','52' => 'México',
+        '51'  => 'Perú',      '49' => 'Alemania', '44' => 'Reino Unido',
+        '39'  => 'Italia',    '34' => 'España',   '33' => 'Francia',
+        '31'  => 'Países Bajos',
+        '1'   => 'Estados Unidos / Canadá',
+    ];
+    foreach ([3, 2, 1] as $len) {
+        $prefix = substr($p, 0, $len);
+        if (isset($map[$prefix])) return $map[$prefix];
+    }
+    return '';
+}
+
 /* ---------- room_mapping reverse lookup ---------- */
 
 function hp_room_map(): array
@@ -292,23 +319,19 @@ function hp_tools_definition(): array
         ],
         [
             'name' => 'save_guest_reservation_data',
-            'description' => 'Guarda incrementalmente los datos del huésped para una reserva asistida. Se llama VARIAS veces durante el slot-filling (después de cada respuesta del huésped). Cada parámetro es opcional: pasás solo los que el huésped acaba de dar. NO crea la reserva — solo persiste los datos. Devuelve el estado actual completo de los slots del huésped para que sepas qué falta.',
+            'description' => 'Guarda incrementalmente los datos del huésped para una reserva asistida. Se llama DOS veces: primero con guest_name, después con email. NO pidas teléfono, país ni documento — el tool los deriva solo del número de WhatsApp del huésped. NO crea la reserva — solo persiste. Devuelve `missing[]` y `complete: true` cuando ya tenés nombre + email.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => [
                     'guest_name' => ['type' => 'string', 'description' => 'Nombre y apellido completos.'],
-                    'country'    => ['type' => 'string', 'description' => 'País del huésped.'],
-                    'phone'      => ['type' => 'string', 'description' => 'Teléfono OBLIGATORIAMENTE con código de país al inicio (ej: "+54 261 5990326", "+1 415 5551234"). Si el huésped no lo incluyó, deducilo del país indicado y anteponelo. Nunca guardes un teléfono sin código de país.'],
-                    'id_type'    => ['type' => 'string', 'description' => 'Tipo de documento: "DNI", "Passport", "Driver License", "National ID", etc.'],
-                    'id_number'  => ['type' => 'string', 'description' => 'Número de documento.'],
-                    'email'      => ['type' => 'string', 'description' => 'Email del huésped. OBLIGATORIO para completar la reserva — es donde BananaDesk manda la confirmación.'],
+                    'email'      => ['type' => 'string', 'description' => 'Email del huésped. OBLIGATORIO — es donde BananaDesk manda la confirmación.'],
                 ],
                 'required' => [],
             ],
         ],
         [
             'name' => 'send_terms_and_conditions',
-            'description' => 'Envía las condiciones de reserva completas al huésped como mensaje de WhatsApp. Usar cuando el huésped elige "Quiero leer primero" ante la propuesta de aceptar T&C. Después de esto, preguntá si acepta con dos botones (Sí, acepto / No, cancelar).',
+            'description' => 'Envía las condiciones de reserva completas al huésped como mensaje de WhatsApp en el idioma del huésped. Usar cuando el huésped elige "Quiero leer primero" ante la propuesta de aceptar T&C. Después de esto, preguntá si acepta con dos botones (Sí, acepto / No, cancelar).',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => new stdClass(),
@@ -316,7 +339,7 @@ function hp_tools_definition(): array
         ],
         [
             'name' => 'create_bananadesk_reservation',
-            'description' => 'Crea la reserva en BananaDesk (motor real). SOLO usar cuando: (1) tenés todos los slots requeridos: check_in, check_out, guests_count, guest_name, phone, id_type, id_number, email, room_id; (2) el huésped ya vio el resumen y confirmó; (3) el huésped ya aceptó las T&C (slot terms_accepted). Devuelve {ok:true, reservation_id} o {ok:false, error}. Si falla, sugerí al huésped usar el link web como fallback.',
+            'description' => 'Crea la reserva en BananaDesk (motor real). SOLO usar cuando: (1) tenés los slots requeridos: check_in, check_out, guests_count, room_id, guest_name, email (el phone sale del número de WhatsApp); (2) el huésped ya vio el resumen y confirmó; (3) el huésped ya aceptó las T&C (slot terms_accepted). Devuelve {ok:true, reservation_id} o {ok:false, error}. Si falla, sugerí al huésped usar el link web como fallback.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => new stdClass(),
@@ -647,16 +670,27 @@ function hp_run_tool(string $name, array $input, string $phone): array
         if (!isset($slots['guest_data']) || !is_array($slots['guest_data'])) {
             $slots['guest_data'] = [];
         }
-        $fields = ['guest_name','country','phone','id_type','id_number','email'];
+        // Campos que el bot puede completar por conversación. phone y country
+        // ya no se preguntan — se derivan del número que escribió al bot.
+        $fields = ['guest_name','email','country','phone','id_type','id_number'];
         foreach ($fields as $f) {
             if (isset($input[$f]) && trim((string)$input[$f]) !== '') {
                 $slots['guest_data'][$f] = trim((string)$input[$f]);
             }
         }
+
+        // Auto-derivar phone y country del propio número del huésped (E.164 sin '+').
+        if (empty($slots['guest_data']['phone'])) {
+            $slots['guest_data']['phone'] = '+' . $phone;
+        }
+        if (empty($slots['guest_data']['country'])) {
+            $slots['guest_data']['country'] = hp_country_from_phone($phone);
+        }
+
         hp_save_slots($phone, $slots);
 
-        // Reportar qué falta todavía
-        $required = ['guest_name','country','phone','id_type','id_number','email'];
+        // Solo nombre + email son requeridos ahora.
+        $required = ['guest_name','email'];
         $missing  = array_values(array_filter($required, fn($f) => empty($slots['guest_data'][$f])));
 
         return [
@@ -692,7 +726,7 @@ function hp_run_tool(string $name, array $input, string $phone): array
                 return ['ok' => false, 'error' => "Falta el slot obligatorio: {$r}."];
             }
         }
-        foreach (['guest_name','phone','id_type','id_number','email'] as $r) {
+        foreach (['guest_name','phone','email'] as $r) {
             if (empty($gd[$r])) {
                 return ['ok' => false, 'error' => "Falta el dato del huésped: {$r}."];
             }
@@ -909,7 +943,7 @@ function hp_run_tool(string $name, array $input, string $phone): array
         foreach (['check_in','check_out','guests_count','room_id'] as $f) {
             if (empty($slots[$f])) $missing[] = $f;
         }
-        foreach (['guest_name','country','phone','id_type','id_number','email'] as $f) {
+        foreach (['guest_name','phone','email'] as $f) {
             if (empty($gd[$f])) $missing[] = "guest.{$f}";
         }
         if (!empty($missing)) {
@@ -934,9 +968,8 @@ function hp_run_tool(string $name, array $input, string $phone): array
                  . "👥 {$slots['guests_count']} huésped" . ($slots['guests_count'] > 1 ? 'es' : '') . "\n"
                  . "\n"
                  . "👤 {$gd['guest_name']}\n"
-                 . "🌍 {$gd['country']}\n"
+                 . (empty($gd['country']) ? '' : "🌍 {$gd['country']}\n")
                  . "📞 {$gd['phone']}\n"
-                 . "🪪 {$gd['id_type']} {$gd['id_number']}\n"
                  . "✉️ {$gd['email']}"
                  . "\n\n¿Confirmás la reserva?";
 
@@ -1277,21 +1310,14 @@ llamá `select_room` con ese room_type_id y arrancá la recolección:
   Turno A — "¡Buenísimo! ¿Cuál es tu nombre y apellido?"
     → Al recibir, llamá `save_guest_reservation_data(guest_name=...)`.
 
-  Turno B — "Perfecto, [Nombre]. ¿De qué país sos y cuál es tu teléfono?
-             (Formato: código de país + número, ej: +54 261 5990326 o +1 415 5551234)"
-    → Al recibir, llamá `save_guest_reservation_data(country=..., phone=...)`.
-    → El teléfono se guarda SIEMPRE con el código de país incluido (formato E.164
-      o similar con "+"). Si el huésped mandó el número sin código, deducilo del
-      país que dijo y anteponelo (ej: dijo "Argentina" y "2615990326" → guardá
-      "+54 2615990326"). Si no podés deducirlo, volvé a preguntar el código.
-
-  Turno C — "Anteúltimo dato: ¿tipo y número de documento? Ej: DNI 12345678 o Passport AB1234567."
-    → Al recibir, llamá `save_guest_reservation_data(id_type=..., id_number=...)`.
-
-  Turno D — "Último dato: ¿un email para mandarte la confirmación?"
+  Turno B — "Último dato: ¿un email para mandarte la confirmación?"
     → Al recibir, llamá `save_guest_reservation_data(email=...)`.
     → Validá que tenga forma de email (contiene "@" y un dominio con "."). Si no,
       pedilo de nuevo cordialmente.
+
+  (NO pidas teléfono, país ni documento. Los tenemos del número de WhatsApp por el
+  que te está escribiendo — el tool `save_guest_reservation_data` los completa
+  solo. Son 2 turnos: nombre → email. Punto.)
 
 Paso 3 — T&C:
 Cuando `save_guest_reservation_data` devuelva `complete: true`, mandá un texto corto tipo

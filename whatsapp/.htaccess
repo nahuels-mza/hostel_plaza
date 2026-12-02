@@ -1,5 +1,5 @@
 # Proteger archivos sensibles
-<FilesMatch "^(config\.php|config\.example\.php|conversations\.json|.*\.log)$">
+<FilesMatch "^(config\.php|config\.example\.php|conversations\.json|analytics\.php|facilities\.json|.*\.log)$">
     Require all denied
 </FilesMatch>
 

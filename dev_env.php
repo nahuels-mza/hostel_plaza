@@ -8,9 +8,20 @@
 
 function hp_is_localhost(): bool
 {
+    // Request web: usa el Host.
     $host = $_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? '');
     $host = explode(':', $host)[0];
-    return in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+    if (in_array($host, ['localhost', '127.0.0.1', '::1'], true)) return true;
+
+    // Request CLI (cron, scripts de admin): no hay HTTP_HOST. Tratamos como
+    // localhost SOLO si existe el archivo de secrets local do_not_upload/.
+    // Así cron en producción sigue leyendo /storagedir/secrets.php, y en tu
+    // Mac el mismo script encuentra las credenciales locales.
+    if (PHP_SAPI === 'cli') {
+        // __DIR__ es la raíz del repo (dev_env.php vive ahí).
+        return is_file(__DIR__ . '/do_not_upload/secrets.php');
+    }
+    return false;
 }
 
 /**

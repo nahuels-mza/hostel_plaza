@@ -8,6 +8,7 @@ test_mail.php
 # Logs — un archivo por día y por canal, ver logger.php
 logs/*/*.log
 logs/*/.recent.json
+logs/analytics/*.html
 
 # Datos de producción (se generan en el server)
 bookings.json

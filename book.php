@@ -1198,7 +1198,7 @@ $seo = [
                 <!-- Early Check in -->
                 <div>
                     <h3 class="font-bold text-slate-900 mb-1">🌅 Early Check in</h3>
-                    <p>Available for an additional fee, subject to availability. We recommend using <a href="https://bounce.com/s/location/d6a41810-df04-4ef0-9ae3-ee1a9e564e3f?_aid=1be92827-c3d7-4651-835b-d6ccb1b5bc99&from=2026-08-14T0000&query=Mendoza&ref=5MADS458065823323850&selectedStoreId=d6a41810-df04-4ef0-9ae3-ee1a9e564e3f&to=2026-08-14T0000&standardBags=0&compactBags=1&oddsizeBags=0" class="text-blue-500 hover:underline">Bounce</a> to secure your luggage.</p>
+                    <p>Available and subject to availability. Hostel Plaza is not responsible for any loss or damage to luggage stored in the luggage room . We recommend using <a href="https://bounce.com/s/location/d6a41810-df04-4ef0-9ae3-ee1a9e564e3f?_aid=1be92827-c3d7-4651-835b-d6ccb1b5bc99&from=2026-08-14T0000&query=Mendoza&ref=5MADS458065823323850&selectedStoreId=d6a41810-df04-4ef0-9ae3-ee1a9e564e3f&to=2026-08-14T0000&standardBags=0&compactBags=1&oddsizeBags=0" class="text-blue-500 hover:underline">Bounce</a> to secure your luggage.</p>
                 </div>
 
                 <!-- Rates -->

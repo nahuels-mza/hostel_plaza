@@ -197,12 +197,11 @@ reservá", "dale, hacela vos"). Pasos:
 1. **Elegir habitación**: `list_available_rooms` → listar en texto +
    `send_room_buttons` con las 3 más baratas. El huésped elige
    (`[BTN:ROOM_<id>]` o escribe el nombre).
-2. **Datos del huésped (en 4 turnos agrupados)**:
+2. **Datos del huésped (en 2 turnos)**:
    - Turno A: nombre y apellido.
-   - Turno B: país + teléfono (con código internacional, ej. `+54 ...`).
-     Si manda sin código, el bot lo deduce del país.
-   - Turno C: tipo + número de documento.
-   - Turno D: email (obligatorio; se valida forma con `@` y `.`).
+   - Turno B: email (obligatorio; se valida forma con `@` y `.`).
+   - El bot NO pide teléfono, país ni documento: el tool los auto-completa
+     con el número de WhatsApp y el prefijo (hp_country_from_phone).
    Después de cada turno: `save_guest_reservation_data(...)`.
 3. **T&C**: `send_terms_buttons`. Si tapea `TERMS_READ` →
    `send_terms_and_conditions` + re-envío de botones.
@@ -391,7 +390,45 @@ Cada llamada loguea `cache_create=X cache_read=Y` para verificar el hit.
 
 ---
 
-## 14. Limitaciones conocidas
+## 14. Analytics semanal (`whatsapp/analytics.php`)
+
+Script CLI que genera un report semanal del bot combinando métricas
+deterministas con análisis semántico de Claude.
+
+**Uso:**
+
+```
+php whatsapp/analytics.php                  # últimos 7 días (hasta ayer)
+php whatsapp/analytics.php FROM TO           # rango custom YYYY-MM-DD
+php whatsapp/analytics.php FROM TO --no-mail # solo HTML, no manda email
+```
+
+**Cron recomendado (lunes 9hs Argentina):**
+
+```
+0 9 * * MON php /path/to/whatsapp/analytics.php >> /path/to/logs/analytics/cron.log 2>&1
+```
+
+**Pipeline:**
+
+1. Lee `/logs/whatsapp/YYYY-MM-DD.log` de cada día del rango.
+2. Parsea eventos (IN, OUT, tool_use, claude, error, reset, assistance_offer).
+3. Agrupa por teléfono → arma conversaciones con métricas deterministas:
+   país por prefijo, msgs in/out, resets, tokens, costo estimado,
+   HP-XXXX creados, botones tocados, repeticiones del bot, errores.
+4. Llama a Claude 1 vez con todas las conversaciones del rango → devuelve
+   JSON con `intent`, `outcome`, `quality`, `topics`, `red_flags`, `notes`
+   por conversación + un `summary` con `key_insights` y `recommendations`.
+5. Renderiza HTML con KPIs + tablas por país/intención/resultado/calidad +
+   lista detallada de conversaciones.
+6. Guarda el HTML en `/logs/analytics/<to>.html`.
+7. Envía el HTML por email a `administracion@hostelplaza.com.ar` via SMTP
+   (PHPMailer, mismo setup que confirmaciones de reserva).
+
+**Protegido:** `whatsapp/.htaccess` bloquea el acceso web a `analytics.php`.
+Solo corre por CLI.
+
+## 15. Limitaciones conocidas
 
 - Solo texto: no entendemos audios, imágenes ni ubicaciones (fallback cordial).
 - El pronóstico de Open-Meteo solo llega 16 días adelante.
