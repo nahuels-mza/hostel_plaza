@@ -19,6 +19,33 @@
 
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 
+// Fatal shutdown handler: si algo explota (parse error, fatal PHP, timeout),
+// lo registramos en el log de insights antes de que el usuario vea el 500.
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if (!$e) return;
+    if (!in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) return;
+    $dir = __DIR__ . '/logs/insights';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    @file_put_contents(
+        $dir . '/' . date('Y-m-d') . '.log',
+        '[' . date('Y-m-d H:i:s') . "] FATAL {$e['message']} in {$e['file']}:{$e['line']}\n",
+        FILE_APPEND | LOCK_EX
+    );
+});
+set_exception_handler(function (\Throwable $e) {
+    $dir = __DIR__ . '/logs/insights';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    @file_put_contents(
+        $dir . '/' . date('Y-m-d') . '.log',
+        '[' . date('Y-m-d H:i:s') . "] UNCAUGHT " . $e->getMessage() . "\n" . $e->getTraceAsString() . "\n",
+        FILE_APPEND | LOCK_EX
+    );
+    http_response_code(500);
+    echo '<pre style="padding:20px;font-family:monospace">Error interno. Detalles registrados en logs/insights/'
+       . date('Y-m-d') . ".log</pre>";
+});
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -60,40 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
 
 /* ---- gate: si no está logeado, renderizar login y cortar ---- */
 if (empty($_SESSION['insights_logged_in'])) {
-    ?>
-    <!doctype html>
-    <html lang="es">
-    <head>
-      <meta charset="utf-8">
-      <title>Insights · Login</title>
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <style>
-        body{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:#f5f6f8;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-        .box{background:#fff;padding:28px 32px;border-radius:12px;box-shadow:0 2px 16px rgba(0,0,0,.08);width:300px}
-        h1{font-size:18px;margin:0 0 6px;color:#222}
-        .sub{color:#777;font-size:12px;margin-bottom:20px}
-        label{display:block;font-size:11px;font-weight:600;color:#666;text-transform:uppercase;margin-bottom:4px}
-        input{width:100%;padding:8px 10px;border:1px solid #ccc;border-radius:5px;margin-bottom:12px;font-size:14px;box-sizing:border-box}
-        button{width:100%;padding:10px;border:0;background:#2962ff;color:#fff;border-radius:5px;font-size:14px;cursor:pointer;font-weight:600}
-        button:hover{background:#174bcc}
-        .err{background:#ffebee;color:#c62828;padding:8px 10px;border-radius:5px;margin-bottom:12px;font-size:12px}
-      </style>
-    </head>
-    <body>
-      <form class="box" method="post">
-        <h1>Insights del Bot</h1>
-        <div class="sub">Dashboard WhatsApp · Hostel Plaza</div>
-        <?php if ($loginError): ?><div class="err"><?= htmlspecialchars($loginError) ?></div><?php endif; ?>
-        <input type="hidden" name="action" value="login">
-        <label>Usuario</label>
-        <input type="text" name="username" required autofocus>
-        <label>Contraseña</label>
-        <input type="password" name="password" required>
-        <button type="submit">Ingresar</button>
-      </form>
-    </body>
-    </html>
-    <?php
+    $loginTitle = 'Insights del Bot';
+    $loginSubtitle = 'Dashboard WhatsApp · Hostel Plaza';
+    include __DIR__ . '/componentes/login.php';
     exit;
 }
 
@@ -103,20 +99,60 @@ if (empty($_SESSION['insights_logged_in'])) {
 
 require_once __DIR__ . '/whatsapp/analytics.php';
 
-/* ---- sync acción (POST): llamar al script para procesar días nuevos ---- */
+/* ---------- logger a archivo (logs/insights/YYYY-MM-DD.log) ---------- */
+function hp_insights_log(string $msg): void
+{
+    $dir  = __DIR__ . '/logs/insights';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $file = $dir . '/' . date('Y-m-d') . '.log';
+    $line = '[' . date('Y-m-d H:i:s') . '] ' . $msg . "\n";
+    @file_put_contents($file, $line, FILE_APPEND | LOCK_EX);
+}
+
+/* ---- sync acción (POST): llamar a la pipeline in-process ---- */
 $syncMessage = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync') {
-    $days = max(1, min(60, (int)($_POST['sync_days'] ?? 7)));
-    $to   = date('Y-m-d', strtotime('-1 day'));
-    $from = date('Y-m-d', strtotime("-{$days} days", strtotime($to)));
-    $cmd = sprintf(
-        'php %s %s %s --no-mail 2>&1',
-        escapeshellarg(__DIR__ . '/whatsapp/analytics.php'),
-        escapeshellarg($from),
-        escapeshellarg($to)
-    );
-    $out = shell_exec($cmd);
-    $syncMessage = "Sync {$from} → {$to} ejecutado.\n" . trim((string)$out);
+    $user  = (string)($_SESSION['insights_user'] ?? 'unknown');
+    $days  = max(1, min(60, (int)($_POST['sync_days'] ?? 7)));
+    $to    = date('Y-m-d', strtotime('-1 day'));
+    $from  = date('Y-m-d', strtotime("-{$days} days", strtotime($to)));
+    $start = microtime(true);
+    $buffer = [];
+    $logger = function (string $m) use (&$buffer) {
+        $buffer[] = $m;
+        hp_insights_log("  " . $m);
+    };
+
+    hp_insights_log("SYNC START user={$user} range={$from}→{$to} ({$days} días)");
+
+    // Permitimos que un sync largo no muera por time_limit del php-fpm.
+    @set_time_limit(180);
+    @ini_set('memory_limit', '256M');
+
+    try {
+        $cfg = require __DIR__ . '/whatsapp/config.php';
+        if (empty($cfg['claude']['api_key'])) {
+            throw new RuntimeException('Claude API key vacía — revisá secrets.php (claude_api_key)');
+        }
+        $res = hpa_sync_range($cfg, $from, $to, $logger);
+        $dur = round(microtime(true) - $start, 1);
+        $syncMessage = "✅ Sync OK en {$dur}s"
+                     . "\n  Rango: {$from} → {$to}"
+                     . "\n  Eventos parseados: {$res['events']}"
+                     . "\n  Conversaciones únicas: {$res['conversations']}"
+                     . "\n  Reusadas del cache: {$res['from_cache']}"
+                     . "\n  Analizadas por Claude: {$res['analyzed']}"
+                     . "\n  Agregadas/actualizadas en history.jsonl: {$res['added_to_cache']}"
+                     . (!empty($buffer) ? "\n\nDetalle:\n  " . implode("\n  ", $buffer) : '');
+        hp_insights_log("SYNC OK duration={$dur}s added={$res['added_to_cache']} analyzed={$res['analyzed']}");
+    } catch (\Throwable $e) {
+        $dur = round(microtime(true) - $start, 1);
+        $syncMessage = "❌ ERROR en sync ({$dur}s):\n"
+                     . $e->getMessage()
+                     . (!empty($buffer) ? "\n\nLogs previos al error:\n  " . implode("\n  ", $buffer) : '');
+        hp_insights_log("SYNC FAIL duration={$dur}s msg=" . $e->getMessage());
+        hp_insights_log("TRACE: " . $e->getTraceAsString());
+    }
 }
 
 /* ---- rango seleccionado (GET): default último mes ---- */
@@ -151,77 +187,91 @@ $username = (string)($_SESSION['insights_user'] ?? '');
 <meta charset="utf-8">
 <title>Insights · Bot WhatsApp · Hostel Plaza</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/iconwhite.ico" sizes="any">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+    tailwind.config = { theme: { extend: { colors: { teal: { DEFAULT: '#1c5457', hover: '#144042' } } } } }
+</script>
 <style>
+/* Estilos propios del reporte (tablas de países/intención/calidad, KPIs, etc.) —
+   generados por whatsapp/analytics.php, que también los usa para el mail
+   semanal (por eso son CSS simple e inline, no Tailwind). Se dejan tal cual
+   dentro de su propia tarjeta más abajo. */
 <?= $reportStyles ?>
-body{max-width:1100px}
-.chrome{background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:14px 18px;margin:10px 0 18px}
-.chrome h1{margin:0;font-size:20px}
-.chrome .meta{color:#666;font-size:12px;margin-top:2px}
-.toolbar{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin:10px 0 18px}
-.toolbar form{display:flex;gap:10px;align-items:end}
-.toolbar label{display:block;font-size:12px;color:#555;margin-bottom:3px}
-.toolbar input[type=date],.toolbar input[type=number]{padding:5px 8px;border:1px solid #ccc;border-radius:5px;font-size:14px}
-.toolbar button{padding:6px 14px;border:0;background:#2962ff;color:#fff;border-radius:5px;font-size:13px;cursor:pointer}
-.toolbar button:hover{background:#174bcc}
-.toolbar .sync button{background:#4caf50}
-.toolbar .sync button:hover{background:#3b8d40}
-.toolbar .sync{border-left:1px solid #ddd;padding-left:16px}
-.flash{background:#e8f5e9;border-left:3px solid #4caf50;padding:10px 14px;margin:10px 0;border-radius:4px;white-space:pre-wrap;font:12px/1.4 monospace;max-height:280px;overflow:auto}
-.empty{background:#fff8e1;border-left:3px solid #ffb300;padding:14px 18px;border-radius:4px;margin:14px 0}
-.topbar{display:flex;justify-content:space-between;align-items:center;margin:8px 0 0}
-.topbar a{color:#555;font-size:13px;text-decoration:none}
-.topbar a:hover{color:#2962ff}
 </style>
 </head>
-<body>
+<body class="bg-slate-100 text-slate-900 font-sans">
+    <?php
+    $ihBrand      = 'Insights del Bot';
+    $ihUserLabel  = $username;
+    $ihLogoutHref = '/insights?logout=1';
+    include __DIR__ . '/componentes/internal_header.php';
+    ?>
 
-<div class="topbar">
-  <div></div>
-  <div>👤 <?= htmlspecialchars($username) ?> &nbsp;·&nbsp; <a href="/insights?logout=1">Cerrar sesión</a></div>
-</div>
+    <main class="max-w-5xl mx-auto p-4 space-y-4">
 
-<div class="chrome">
-  <h1>Insights del Bot de WhatsApp</h1>
-  <div class="meta">
-    Cache: <?= $cacheExists ? "{$cacheSize} conversaciones en history.jsonl ({$oldestDate} → {$newestDate})" : "<b>vacío</b> — tocá «Sincronizar» para armar el cache" ?>
-  </div>
-</div>
+        <div class="bg-white rounded-xl shadow p-4">
+            <h2 class="text-lg font-bold">Insights del Bot de WhatsApp</h2>
+            <p class="text-sm text-slate-500 mt-1">
+                Cache: <?php echo $cacheExists
+                    ? "{$cacheSize} conversaciones en history.jsonl ({$oldestDate} → {$newestDate})"
+                    : '<b>vacío</b> — tocá «Sincronizar» para armar el cache'; ?>
+            </p>
+        </div>
 
-<?php if ($syncMessage): ?>
-<pre class="flash"><?= htmlspecialchars($syncMessage) ?></pre>
-<?php endif; ?>
+        <?php if ($syncMessage): ?>
+        <pre class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-4 text-xs whitespace-pre-wrap max-h-72 overflow-auto"><?php echo htmlspecialchars($syncMessage); ?></pre>
+        <?php endif; ?>
 
-<div class="toolbar">
-  <form method="get">
-    <div><label>Desde</label><input type="date" name="from" value="<?= htmlspecialchars($fromDate) ?>" required></div>
-    <div><label>Hasta</label><input type="date" name="to"   value="<?= htmlspecialchars($toDate) ?>" required></div>
-    <div><button type="submit">Filtrar</button></div>
-  </form>
+        <div class="bg-white rounded-xl shadow p-4 flex flex-wrap items-end gap-6">
+            <form method="get" class="flex flex-wrap items-end gap-3 text-sm">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Desde</label>
+                    <input type="date" name="from" value="<?php echo htmlspecialchars($fromDate); ?>" required class="border rounded-lg px-3 py-2">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Hasta</label>
+                    <input type="date" name="to" value="<?php echo htmlspecialchars($toDate); ?>" required class="border rounded-lg px-3 py-2">
+                </div>
+                <button type="submit" class="bg-teal text-white font-bold rounded-lg px-4 py-2 hover:bg-teal-hover transition">Filtrar</button>
+            </form>
 
-  <form method="post" class="sync" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Sincronizando…';">
-    <input type="hidden" name="action" value="sync">
-    <div><label>Sincronizar últimos</label><input type="number" name="sync_days" value="7" min="1" max="60" style="width:70px"> días</div>
-    <div><button type="submit">Sincronizar ahora</button></div>
-  </form>
+            <form method="post" class="flex flex-wrap items-end gap-3 text-sm border-l border-slate-200 pl-6"
+                  onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Sincronizando…';">
+                <input type="hidden" name="action" value="sync">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Sincronizar últimos</label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" name="sync_days" value="7" min="1" max="60" class="w-20 border rounded-lg px-3 py-2">
+                        <span class="text-slate-500">días</span>
+                    </div>
+                </div>
+                <button type="submit" class="bg-emerald-600 text-white font-bold rounded-lg px-4 py-2 hover:bg-emerald-700 transition">Sincronizar ahora</button>
+            </form>
 
-  <?php if ($cacheSize): ?>
-  <form method="get">
-    <input type="hidden" name="from" value="<?= htmlspecialchars($oldestDate) ?>">
-    <input type="hidden" name="to"   value="<?= htmlspecialchars($newestDate) ?>">
-    <div><button type="submit" style="background:#555">Ver todo el histórico (<?= $oldestDate ?> → <?= $newestDate ?>)</button></div>
-  </form>
-  <?php endif; ?>
-</div>
+            <?php if ($cacheSize): ?>
+            <form method="get" class="text-sm">
+                <input type="hidden" name="from" value="<?php echo htmlspecialchars($oldestDate); ?>">
+                <input type="hidden" name="to" value="<?php echo htmlspecialchars($newestDate); ?>">
+                <button type="submit" class="bg-slate-600 text-white font-bold rounded-lg px-4 py-2 hover:bg-slate-700 transition">
+                    Ver todo el histórico (<?php echo $oldestDate; ?> → <?php echo $newestDate; ?>)
+                </button>
+            </form>
+            <?php endif; ?>
+        </div>
 
-<?php if (empty($convs)): ?>
-<div class="empty">
-  <b>No hay conversaciones en el rango seleccionado.</b><br>
-  <small>Puede ser porque el rango no tiene datos, o porque el cache todavía no procesó
-  esos días. Usá el botón «Sincronizar» para procesar los últimos días de logs.</small>
-</div>
-<?php endif; ?>
+        <?php if (empty($convs)): ?>
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 text-sm">
+            <b>No hay conversaciones en el rango seleccionado.</b><br>
+            <span class="text-amber-700">Puede ser porque el rango no tiene datos, o porque el cache todavía no procesó
+            esos días. Usá el botón «Sincronizar» para procesar los últimos días de logs.</span>
+        </div>
+        <?php endif; ?>
 
-<?= $reportHtml ?>
+        <div class="bg-white rounded-xl shadow p-4 md:p-6 overflow-x-auto">
+            <?php echo $reportHtml; ?>
+        </div>
 
+    </main>
 </body>
 </html>

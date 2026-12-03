@@ -760,6 +760,69 @@ function hpa_cache_query(string $fromDate, string $toDate): array
     return ['convs' => $convs, 'semantic' => $semantic];
 }
 
+/* ---------- función unificada reusable desde web ---------- */
+
+/**
+ * Pipeline completo del sync: parsea logs del rango, filtra las convs ya
+ * analizadas en el cache, llama a Claude para las nuevas, mergea al cache.
+ * Devuelve un resumen útil (cantidades y tokens). No renderiza nada.
+ *
+ * Usada por insights.php (web) y por el main de CLI más abajo.
+ */
+function hpa_sync_range(array $cfg, string $fromDate, string $toDate, ?callable $logger = null): array
+{
+    $log = $logger ?? function ($m) { hpa_log($m); };
+    $logsDir = dirname(__DIR__) . '/logs/whatsapp';
+    $events = [];
+    for ($d = new DateTime($fromDate); $d <= new DateTime($toDate); $d->modify('+1 day')) {
+        $f = $logsDir . '/' . $d->format('Y-m-d') . '.log';
+        if (is_file($f)) {
+            $ev = hpa_parse_log_file($f);
+            $log("  {$d->format('Y-m-d')}: " . count($ev) . " eventos");
+            array_push($events, ...$ev);
+        }
+    }
+    $log("Total eventos: " . count($events));
+
+    $convs = hpa_group_by_phone($events);
+    $log(count($convs) . " conversaciones únicas en el rango");
+
+    $cache = hpa_cache_load();
+    $toAnalyze = [];
+    $fromCache = 0;
+    foreach ($convs as $c) {
+        $key = hpa_cache_key($c);
+        if (isset($cache[$key])
+            && (int)($cache[$key]['msgs_in']  ?? -1) === $c['msgs_in']
+            && (int)($cache[$key]['msgs_out'] ?? -1) === $c['msgs_out']) {
+            $fromCache++;
+        } else {
+            $toAnalyze[] = $c;
+        }
+    }
+    $log("Reusando {$fromCache} del cache; analizando " . count($toAnalyze) . " nuevas/actualizadas.");
+
+    $added = 0;
+    $usage = null;
+    if (!empty($toAnalyze)) {
+        $sem   = hpa_semantic_analysis($cfg, $toAnalyze);
+        $added = hpa_cache_merge($toAnalyze, $sem);
+        $usage = $sem['usage'] ?? null;
+        $log("Cache: {$added} conversaciones agregadas/actualizadas en history.jsonl");
+    }
+
+    return [
+        'from'            => $fromDate,
+        'to'              => $toDate,
+        'events'          => count($events),
+        'conversations'   => count($convs),
+        'from_cache'      => $fromCache,
+        'analyzed'        => count($toAnalyze),
+        'added_to_cache'  => $added,
+        'claude_usage'    => $usage,
+    ];
+}
+
 /* ---------- main (solo cuando se corre por CLI) ---------- */
 
 if (PHP_SAPI !== 'cli') return; // incluir desde web solo carga las funciones
