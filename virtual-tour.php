@@ -144,7 +144,7 @@
         <div class="max-w-4xl mx-auto px-6 text-center space-y-8">
             <h2 class="text-4xl font-serif text-white mb-4 drop-shadow-md">Ready to experience it in person?</h2>
             <p class="text-teal-100 text-lg mb-8">Secure your bed today and get ready for an unforgettable stay in Argentina's wine capital.</p>
-            <a href="book.php" class="inline-flex items-center justify-center bg-white text-teal px-10 py-4 rounded-xl font-bold text-lg hover:bg-slate-100 hover:scale-105 transition-all shadow-xl">
+            <a href="book.php" onclick="gtag('event','click_reservar',{location:'virtual_tour',transport_type:'beacon'})" class="inline-flex items-center justify-center bg-white text-teal px-10 py-4 rounded-xl font-bold text-lg hover:bg-slate-100 hover:scale-105 transition-all shadow-xl">
                 Check Availability
             </a>
         </div>

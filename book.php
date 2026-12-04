@@ -716,11 +716,13 @@ $seo = [
                     // gtag() se define en _ga.php, que se incluye al final de footer.php
                     // (después de este bloque), por eso se espera al evento load.
                     window.addEventListener('load', function () {
-                        gtag('event', 'reserva_click', {
-                            booking_id: <?php echo json_encode($newReservationId); ?>,
-                            room_id: <?php echo json_encode((string)$newBooking['roomId']); ?>,
+                        // Reserva completada (la solicitud ya fue creada en el servidor).
+                        // Nombre estándar de GA4 para poder importarla a Google Ads.
+                        gtag('event', 'purchase', {
+                            transaction_id: <?php echo json_encode($newReservationId); ?>,
                             value: <?php echo json_encode($newBooking['totalPrice']); ?>,
-                            currency: 'USD'
+                            currency: 'USD',
+                            items: [{ item_id: <?php echo json_encode((string)$newBooking['roomId']); ?> }]
                         });
                     });
                 </script>
@@ -953,6 +955,13 @@ $seo = [
             const nights = <?php echo (int)$nightsCount; ?>;
             const roomId = <?php echo json_encode((string)$selectedRoom['id']); ?>;
             const guestsCount = <?php echo (int)$getGuestsCount; ?>; // fijo en este paso: el campo es de solo lectura
+
+            // Inicio de reserva: el huésped llegó al formulario de datos (paso 3).
+            gtag('event', 'begin_checkout', {
+                currency: 'USD',
+                items: [{ item_id: roomId, quantity: guestsCount }],
+                nights: nights
+            });
 
             // ---- Persistencia de datos del formulario al cambiar de habitación ----
             const formEl = document.getElementById('booking_form');

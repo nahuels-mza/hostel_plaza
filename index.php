@@ -255,7 +255,7 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
                         <a href="room.php?id=<?php echo urlencode($room['id']); ?>" class="flex-1 block text-center py-4 bg-white text-teal rounded-2xl font-bold transition-all shadow-sm border-2 border-teal hover:bg-teal-light group-hover:shadow-md">
                             View
                         </a>
-                        <a href="book.php?room_id=<?php echo urlencode($room['id']); ?>" class="flex-1 block text-center py-4 bg-teal text-white rounded-2xl font-bold transition-all shadow-sm border-2 border-teal hover:bg-teal-hover group-hover:shadow-md">
+                        <a href="book.php?room_id=<?php echo urlencode($room['id']); ?>" onclick="gtag('event','click_reservar',{location:'home_rooms',transport_type:'beacon'})" class="flex-1 block text-center py-4 bg-teal text-white rounded-2xl font-bold transition-all shadow-sm border-2 border-teal hover:bg-teal-hover group-hover:shadow-md">
                             Book Now
                         </a>
                     </div>
@@ -518,7 +518,9 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
                 if (co.value <= ci.value) {
                     e.preventDefault();
                     alert('Check-out must be after check-in.');
+                    return;
                 }
+                gtag('event', 'click_reservar', {location: 'home_hero', transport_type: 'beacon'});
             });
         })();
 

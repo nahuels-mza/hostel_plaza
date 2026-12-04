@@ -87,13 +87,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         hp_log('Exception interactive: ' . $e->getMessage());
                     }
                 } else {
-                    // audio, imagen, ubicación, etc. → respuesta cordial genérica
+                    // audio, imagen, ubicación, sticker, etc. → fallback cordial +
+                    // FORK de 3 botones para que el huésped elija qué quiere.
                     $fallback = "¡Hola! Soy el asistente virtual de Hostel Plaza. "
-                              . "Por ahora solo entiendo mensajes de texto. "
-                              . "¿Podés escribirme tu consulta? 🙂";
+                              . "Por ahora solo entiendo mensajes de texto. 🙂";
                     try {
                         wa_send_text($cfg, $from, $fallback);
-                        hp_log("IN  <{$from}> [type={$type}] -> fallback enviado");
+                        // Encolamos y disparamos el fork sin esperar un mensaje posterior
+                        $slots = hp_get_slots($from);
+                        if (empty($slots['fork_shown_at'])) {
+                            wa_send_buttons($cfg, $from, '¿En qué te puedo ayudar?', [
+                                ['id' => 'FORK_RESERVE', 'title' => '🛏 Reservar'],
+                                ['id' => 'FORK_INFO',    'title' => 'ℹ️ Info del hostel'],
+                                ['id' => 'FORK_LOOKUP',  'title' => '📋 Mi reserva'],
+                            ]);
+                            $slots['fork_shown_at'] = date('c');
+                            hp_save_slots($from, $slots);
+                        }
+                        hp_log("IN  <{$from}> [type={$type}] -> fallback + fork enviado");
                     } catch (Throwable $e) {
                         hp_log('Exception fallback: ' . $e->getMessage());
                     }

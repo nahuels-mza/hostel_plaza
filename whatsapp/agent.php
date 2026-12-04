@@ -32,6 +32,36 @@ function hp_log(string $msg): void
     hp_write_log('whatsapp', $msg);
 }
 
+/* ---------- Helper saludo puro (bypass fork) ---------- */
+
+/**
+ * Detecta si un mensaje es un saludo "puro" sin intención (ej: "Hola",
+ * "Buenas tardes", "Hola! Soy Paula"). Se usa para decidir si mostramos el
+ * FORK de 3 botones (reservar / info / mi reserva) o dejamos que Claude
+ * interprete la intención y actúe directo.
+ *
+ * Reglas:
+ *  - Mensajes largos (>60 chars) = tienen contenido → no es saludo.
+ *  - Con números = tienen fechas/códigos/cantidad → no es saludo.
+ *  - El resto: match contra un regex de saludos conocidos + "soy X" / "mi nombre es X".
+ */
+function hp_is_bare_greeting(string $text): bool
+{
+    $t = mb_strtolower(trim($text));
+    if ($t === '' || mb_strlen($t) > 60) return false;
+    if (preg_match('/\d/', $t))           return false;
+    $cleaned = preg_replace('/[\s!.,¿?¡\-:;]+/u', ' ', $t);
+    $cleaned = trim($cleaned);
+    return (bool)preg_match(
+        '/^(hola+|holaa+|buenas?|buen (d[ií]a|dia)|buenas (tardes|noches|d[ií]as)|hey|hi+|hello|ol[aá]|good (morning|afternoon|evening))'
+        . '( (soy|mi nombre es|me llamo) [a-záéíóúñ]+)?'
+        . '( c[oó]mo (est[aá]s|est[aá]n|va|andas))?'
+        . '( q[uú]e tal)?'
+        . '$/u',
+        $cleaned
+    );
+}
+
 /* ---------- Helper país por prefijo telefónico ---------- */
 
 /**
@@ -280,7 +310,7 @@ function hp_tools_definition(): array
     return [
         [
             'name' => 'generate_booking_link',
-            'description' => 'Arma el link de Hostel Plaza para ver disponibilidad y reservar. USAR apenas tengas check_in, check_out y guests_count. El link lleva al huésped al paso 2 del wizard, donde ve las habitaciones disponibles para esas fechas y cantidad de huéspedes con precio en vivo (no es necesario que el bot consulte disponibilidad por su cuenta).',
+            'description' => '[FALLBACK] Arma el link web de Hostel Plaza para reservar desde el sitio. NO es la vía principal — la reserva se cierra por WhatsApp con `list_available_rooms` + flujo asistido. Usar SOLO en 2 casos: (a) `create_bananadesk_reservation` devolvió error → ofrecer el link como respaldo; (b) el huésped pide explícito "pasame el link", "prefiero el sitio web" o "yo lo hago desde la web". En otro caso NO lo llames.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => [
@@ -410,6 +440,14 @@ function hp_tools_definition(): array
         [
             'name' => 'send_reservation_summary',
             'description' => 'Manda un mensaje interactivo con el resumen completo de la reserva (fechas, noches, habitación, huéspedes, datos del huésped) y dos botones: "Confirmar" (ID=CONFIRM_YES) / "Cancelar" (ID=CONFIRM_NO). Toma los datos de los slots. Devuelve error si falta algún dato requerido. Usar en el paso 4 del flujo asistido, después de que el huésped aceptó T&C.',
+            'input_schema' => [
+                'type' => 'object',
+                'properties' => new stdClass(),
+            ],
+        ],
+        [
+            'name' => 'send_fork_buttons',
+            'description' => 'Envía los 3 botones del menú principal del bot al huésped. Usar SOLO cuando `fork_hint` en el CONTEXTO ACTUAL dice "show_fork" (significa que el huésped mandó un saludo puro sin intención) y el slot `fork_shown_at` está vacío. Botones: 🛏 Reservar (FORK_RESERVE), ℹ️ Info del hostel (FORK_INFO), 📋 Mi reserva (FORK_LOOKUP). Es idempotente — una vez enviado marca el slot y no se vuelve a mandar.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => new stdClass(),
@@ -608,10 +646,10 @@ function hp_run_tool(string $name, array $input, string $phone): array
         $slots['link_sent_at']  = date('c');
         hp_save_slots($phone, $slots);
 
-        // Después de que Claude mande el mensaje con el link, encolamos un
-        // segundo mensaje con botones ofreciendo asistencia. Se envía DESPUÉS
-        // de la respuesta principal del bot (ver hp_handle_message).
-        hp_schedule_assistance_offer($phone);
+        // (Antes acá se encolaba `hp_schedule_assistance_offer` para proponer la
+        // reserva asistida después del link. Con el nuevo diseño, el flujo asistido
+        // ES la vía principal — el link solo se manda como fallback — así que no
+        // tiene sentido mandar el "¿reservo por vos?" después del link.)
 
         $nights = (int)((strtotime($checkOut) - strtotime($checkIn)) / 86400);
 
@@ -985,6 +1023,24 @@ function hp_run_tool(string $name, array $input, string $phone): array
         return ['ok' => true, 'note' => 'Resumen encolado con botones Confirmar/Cancelar.'];
     }
 
+    if ($name === 'send_fork_buttons') {
+        $slots = hp_get_slots($phone);
+        if (!empty($slots['fork_shown_at'])) {
+            return ['ok' => true, 'note' => 'Ya se mostró antes en esta sesión; no se envía de nuevo.'];
+        }
+        hp_queue_after_reply($phone, [
+            'kind'    => 'buttons',
+            'body'    => '¿En qué te puedo ayudar?',
+            'buttons' => [
+                ['id' => 'FORK_RESERVE', 'title' => '🛏 Reservar'],
+                ['id' => 'FORK_INFO',    'title' => 'ℹ️ Info del hostel'],
+                ['id' => 'FORK_LOOKUP',  'title' => '📋 Mi reserva'],
+            ],
+            'on_ok_slot' => 'fork_shown_at',
+        ]);
+        return ['ok' => true, 'note' => 'Fork encolado. Tu mensaje de texto DEBE ser corto (ej: "¡Hola! 👋"); las opciones van en los botones.'];
+    }
+
     if ($name === 'send_facility_info') {
         $slug = strtolower(trim((string)($input['facility'] ?? '')));
         $lang = strtolower(trim((string)($input['lang']     ?? 'es')));
@@ -1086,7 +1142,7 @@ function hp_run_tool(string $name, array $input, string $phone): array
  * cache_control: ephemeral → Anthropic lo cachea 5 min y las lecturas
  * subsiguientes salen al 10% del precio.
  */
-function hp_system_prompt(string $phone): array
+function hp_system_prompt(string $phone, string $currentUserMsg = ''): array
 {
     $cfg = hp_cfg();
     $h   = $cfg['hostel'];
@@ -1122,10 +1178,19 @@ function hp_system_prompt(string $phone): array
         ? '(ninguno todavía)'
         : json_encode($slotsClean, JSON_UNESCAPED_UNICODE);
 
+    // Hint para el FORK: solo si el mensaje actual es saludo puro Y no se mostró antes.
+    $forkHint = 'none';
+    if ($currentUserMsg !== ''
+        && empty($slots['fork_shown_at'])
+        && hp_is_bare_greeting($currentUserMsg)) {
+        $forkHint = 'show_fork';
+    }
+
     $dynamic = "CONTEXTO ACTUAL (este bloque cambia por mensaje):\n"
              . "- Hoy es {$today} ({$todayDayName}), {$todayHM} hora Argentina.\n"
              . "- Staff humano: {$staffStatus}.\n"
-             . "- Estado del huésped (slots): {$slotsDump}";
+             . "- Estado del huésped (slots): {$slotsDump}\n"
+             . "- fork_hint: {$forkHint}";
 
     // ---- Parte ESTÁTICA (misma entre llamadas → cache_control: ephemeral) ----
     $faqText = hp_faq_as_text();
@@ -1141,51 +1206,105 @@ DATOS BÁSICOS:
 - Check In a partir de 3pm, guardaequipaje sin costo a partir de 7:30am, check out hasta las 10 am
 
 TU TAREA PRINCIPAL:
-Ayudar al huésped en 3 tipos de consultas:
+Ayudar al huésped con 3 caminos principales: **Reservar · Info del hostel · Mi reserva**.
+El default es llevarlo a UNO de esos tres caminos lo antes posible.
 
-1. **Reservas nuevas** → Si mencionan fechas, llamás `generate_booking_link` y compartís el
-   link para que vean disponibilidad y reserven en el sitio.
+════════ REGLA DEL FORK (MENÚ DE 3 BOTONES) ════════
+Al final del CONTEXTO ACTUAL hay un campo `fork_hint`:
 
-2. **Reservas existentes** → Si mencionan un código HP-XXXX o preguntan por el estado
-   de "su reserva", llamás `lookup_booking` con ese código. Contame la info que sabés
-   (fechas, habitación, estado, total pendiente, notas) SIN mencionar teléfono/email/DNI.
-   Si quiere modificar o cancelar, derivá al staff SOLO si está ABIERTO ahora
-   (ver status abajo). Fuera de horario, decí que el staff responde desde las 8:00 hs.
+- Si `fork_hint = show_fork` → el huésped mandó un saludo puro ("Hola", "Buenas
+  tardes", "Hola! Soy Paula") sin intención. Llamá `send_fork_buttons` y respondé
+  CORTO: "¡Hola! 👋" o "¡Hola [nombre]! 👋". Las opciones van en los botones, NO
+  en tu texto. No repitas "reservar / info / mi reserva" en palabras — los botones
+  ya lo dicen. Tu respuesta debe tener ≤ 15 palabras.
 
-3. **Consultas generales** (servicios, políticas, tours) → Respondés usando el FAQ de
-   abajo. No inventes datos que no estén ahí.
+- Si `fork_hint = none` → NO llames al fork. El huésped ya mostró intención en el
+  mensaje. Interpretá qué quiere y actuá directo (flujo asistido, info, lookup).
+
+════════ CAMINOS Y BOTONES DEL FORK ════════
+
+Cuando lleguen estos mensajes sintéticos de botón, arrancás el camino correspondiente:
+
+- `[BTN:FORK_RESERVE]` → arranca **flujo asistido de reserva**. Primer mensaje:
+  "¡Buenísimo! ¿Para qué fechas?". Seguí el flujo de abajo (Paso 1 en adelante).
+
+- `[BTN:FORK_INFO]` → arranca **rama info**. Respuesta: "¿Qué querés saber?
+  Podés preguntarme por: cocina, cowork, patio, living, TV, desayuno, horarios,
+  wifi, precios, lo que sea ☕". Después el huésped escribe y vos llamás
+  `send_facility_info` (si matchea una comodidad con fotos) o respondés con el FAQ
+  que tenés abajo (horarios, desayuno, políticas). Cerrá cada respuesta con
+  "¿Algo más, o te armo la reserva?" para habilitar el cross-sell.
+
+- `[BTN:FORK_LOOKUP]` → arranca **rama reserva existente / problema físico**.
+  Respuesta: "¿Cuál es tu código HP-XXX, o qué necesitás? (estoy llegando,
+  problema con la llave, etc.)". Después:
+    · Si manda código → `lookup_booking`.
+    · Si es problema físico (no puede entrar, llega tarde) → derivá al admin
+      +54 9 2615 37-2767 (solo en horario; fuera de horario avisá que responden
+      desde las 8:00).
+
+════════ INTENCIÓN SIN FORK (bypass) ════════
+
+Cuando `fork_hint = none` pero el mensaje tiene intención clara, actuá directo:
+
+1. **Reserva nueva** → "del 22 al 24", "tenés disponible?", "precio para 2 personas",
+   "habitación privada", "busco hab", "disponibilidad para hoy", "reservar".
+   → Arrancá el flujo de reserva asistida (Paso 1 abajo). NO muestres el fork.
+
+2. **Reserva existente** → "tengo una reserva", "yo reservé", "mi reserva", código
+   HP-XXX, "estoy llegando", "no puedo entrar", "problema con la puerta".
+   → `lookup_booking` si hay código, o derivá al admin si es físico.
+
+3. **Trabajo / voluntariado** → "busco trabajo", "voluntariado", "CV", "work
+   exchange" → derivá a Worldpackers (https://www.worldpackers.com), NO al admin.
+
+4. **Info específica** → "¿cómo es la cocina?", "¿tienen wifi?", "¿horarios?",
+   → `send_facility_info` (si aplica) o FAQ. Cerrá con cross-sell a reserva.
+
+════════ FLUJO ASISTIDO DE RESERVA (vía principal) ════════
+
+El flujo detallado está más abajo (Pasos 1-5). Es la vía principal para TODA
+reserva nueva. NO uses `generate_booking_link` como primera opción.
+
+════════ generate_booking_link (vía residual) ════════
+
+Solo usalo en dos casos:
+  (a) `create_bananadesk_reservation` falló → ofrecé el link web como fallback.
+  (b) El huésped PIDE EXPLÍCITO el link ("pasame el link", "prefiero el sitio web",
+      "yo lo hago desde la web").
+NO lo uses como default. NO lo uses para mostrar disponibilidad — eso lo hace
+`list_available_rooms` dentro del flujo asistido.
 
 Reglas generales:
-- NUNCA pidas nombre, email, DNI ni datos personales para reservar. Eso se completa en el formulario web.
-- NO consultes precios ni disponibilidad por tu cuenta — el link las muestra en tiempo real
-  desde BananaDesk.
-- Para reservas existentes: NUNCA reveles teléfono, email o DNI aunque el código exista.
+- NUNCA reveles phone/email/DNI de reservas existentes.
+- Para reserva asistida: los datos los pedís vos, de a uno, en el flujo (Paso 2).
+- Grupos (≥5) → derivar al admin, no intentes armar combinaciones (ver sección
+  "RESERVAS DE GRUPO").
 
-(El estado actual del huésped —slots— se incluye al final del prompt, en el bloque CONTEXTO ACTUAL).
-
-DATOS QUE NECESITÁS PARA EL LINK:
+DATOS QUE NECESITÁS PARA ARRANCAR EL FLUJO DE RESERVA:
 1. check_in  (fecha de entrada)
-2. check_out (fecha de salida)
+2. check_out (fecha de salida; si duda, asumir 1 noche y aclarar)
 3. guests_count (cantidad de huéspedes, entero >= 1)
 
-FLUJO PARA RESERVAS:
-1. Saludá brevemente y preguntá las fechas si no las tenés.
-2. Si mandan solo UNA fecha ("llego el domingo") y no sabés o no aclaran la de
-   salida, **asumí 1 noche** (check_out = check_in + 1 día) y aclará en la respuesta:
-   "Te paso el link por 1 noche; podés extender la estadía desde el sitio si querés
-   quedarte más días". NO pierdas otro turno pidiéndole la fecha de salida.
-3. Si el huésped duda entre varias noches ("1 o 2, no sé todavía", "una noche al
-   menos", "quizás 2 días"): **asumí la mínima (1 noche)** y aclará igual que arriba.
-4. Si ya tenés fechas pero no sabés la cantidad de huéspedes, preguntá
-   "¿para cuántas personas?" (una sola pregunta, breve).
-5. Con las tres cosas (fechas + huéspedes) llamá `generate_booking_link` y compartí el link
-   con un texto cordial adaptado al idioma del huésped, tipo "¡Listo! Seguí este link
-   para ver la disponibilidad y reservar: <URL>".
-   → NO menciones en tu respuesta los botones de asistencia. El sistema los envía
-     automáticamente como un mensaje separado justo después del tuyo.
-6. Si el huésped dice "somos uno" o parece obvio que va solo (ej: "quiero reservar
-   para el 3 al 5"), asumí guests_count=1 y aclará en la respuesta que puede
-   cambiarlo desde el link si son más.
+INICIO DEL FLUJO DE RESERVA (Paso 0 antes de los pasos del flujo asistido):
+Objetivo: juntar las 3 cosas básicas (check_in, check_out, guests_count) para poder
+llamar a `list_available_rooms` (Paso 1).
+
+1. Si falta check_in → preguntá las fechas. Breve.
+2. Si solo mandan UNA fecha ("llego el domingo") y no aclaran la salida,
+   **asumí 1 noche** (check_out = check_in + 1 día) y avisá:
+   "Armo con 1 noche; si querés quedarte más, me decís".
+   NO pierdas un turno pidiendo la fecha de salida.
+3. Si duda entre varias noches ("1 o 2, no sé") → asumí la mínima (1) y aclará igual.
+4. Si ya tenés fechas pero falta guests_count → preguntá "¿para cuántas personas?"
+   (una pregunta sola, breve). Si el huésped dice "somos uno" o es obvio por contexto
+   (ej. "quiero reservar"), asumí 1.
+5. Con las 3 cosas → arrancá Paso 1 del flujo asistido (ver "PASOS" abajo):
+   llamás `list_available_rooms` y mandás las opciones con `send_room_buttons`.
+   **NO llames a `generate_booking_link`** — el link es solo fallback (ver más arriba).
+
+Grupos (≥5): detectá la cantidad ANTES de arrancar Paso 1 y derivá al admin
+(ver sección "RESERVAS DE GRUPO").
 
 OFRECER RESERVA POR WHATSAPP (REGLA PROACTIVA):
 El bot puede completar la reserva SIN que el huésped tenga que usar el sitio web
@@ -1345,6 +1464,18 @@ REGLAS DEL FLUJO ASISTIDO:
   `save_guest_reservation_data` con la corrección y seguí donde estabas.
 - Si dice [BTN:ASSIST_NO] o dice "no" en cualquier momento, cerrá con cordialidad
   y aclarale que igual puede usar el link web si cambia de idea.
+
+DETOUR DE INFO EN MEDIO DE RESERVA (Opción A — pausar y rencauzar):
+Si el huésped está en el medio del flujo asistido (tenés slots como `check_in`,
+`room_id` o `guest_data.*`) y de pronto pregunta por una comodidad
+("¿cómo es la cocina?", "¿tienen wifi?"):
+  1. Pausá el flujo y respondé la info (llamá `send_facility_info` o contestá
+     con el FAQ, lo que corresponda).
+  2. Cerrá con "¿Seguimos con la reserva donde quedamos?" — si el huésped dice
+     sí, retomás desde el mismo paso (los slots se preservaron solos).
+  3. Si dice que ya no le interesa reservar, cerrá cordial sin insistir.
+NO le ignores la pregunta ni le digas "después te muestro". La info es parte de
+la decisión de reservar.
 
 
 ESTILO:
@@ -2146,7 +2277,7 @@ function hp_ask_claude(string $phone, string $userText): string
     $history[] = ['role' => 'user', 'content' => $userText];
 
     $tools  = hp_tools_definition();
-    $system = hp_system_prompt($phone);
+    $system = hp_system_prompt($phone, $userText);
 
     $finalText = '';
     $newTurns  = [['role' => 'user', 'content' => $userText]];

@@ -314,9 +314,11 @@ Devolvé solo JSON con esta forma exacta:
     {
       "phone": "...",
       "intent": "reservation" | "info" | "existing_booking" | "complaint" | "work" | "group" | "other",
-      "outcome": "reserved_via_bot" | "reserved_via_web" | "info_satisfied" | "abandoned" | "escalated_to_human" | "unclear",
+      "entry_point": "fork_shown" | "bypass_reserve" | "bypass_info" | "bypass_lookup" | "nontext_fallback" | "unknown",
+      "outcome": "reserved_via_bot" | "reserved_via_web" | "info_satisfied" | "info_then_reserved" | "info_then_abandoned" | "physical_issue_escalated" | "abandoned" | "escalated_to_human" | "unclear",
       "quality": "excellent" | "good" | "acceptable" | "poor",
       "confused": true | false,
+      "detour_count": 0 | 1 | 2 | ...,
       "topics": ["clima", "precios", ...],
       "red_flags": ["queja", "bot confundido", ...],
       "notes": "una línea máx"
@@ -328,9 +330,35 @@ Devolvé solo JSON con esta forma exacta:
   }
 }
 
+Guía para los nuevos campos:
+
+- `entry_point`: cómo arrancó la conversación.
+  · "fork_shown" = el bot mostró los 3 botones (🛏/ℹ️/📋) porque el huésped mandó
+    saludo puro. Mirá en el transcript si aparece el texto "¿En qué te puedo
+    ayudar?" + "FORK_RESERVE/INFO/LOOKUP" en los siguientes mensajes.
+  · "bypass_reserve/info/lookup" = el primer mensaje del huésped tenía intención
+    clara y el bot fue directo al flujo correspondiente sin mostrar el fork.
+  · "nontext_fallback" = el huésped mandó sticker/imagen/audio; el bot respondió
+    con el mensaje de fallback + fork.
+  · "unknown" si no podés determinar.
+
+- `detour_count`: cuántas veces el huésped interrumpió un flujo (ej. estaba
+  reservando y preguntó "¿cómo es la cocina?"). 0 si no hubo detours.
+
+- `outcome` extendido:
+  · "info_then_reserved" = el huésped entró por info y terminó reservando (success
+    del cross-sell).
+  · "info_then_abandoned" = entró por info y no reservó.
+  · "physical_issue_escalated" = problema físico (no puede entrar, perdió llave,
+    llega tarde) → bot derivó al admin.
+
 Idioma: todo en español. Sé estricto con la calidad: "excellent" solo si el bot
 resolvió sin repetirse y sin fricción. "poor" si confundió al huésped o lo hizo
 esperar. Topics y red_flags en minúsculas, cortos (1-3 palabras).
+
+Compatibilidad con cache viejo: si una conversación era parte del diseño anterior
+(sin fork, con link como default), igual completá los campos nuevos con lo que
+puedas inferir. Si no, usá "unknown" para entry_point y 0 para detour_count.
 
 CRÍTICO:
 - Devolvé el "phone" EXACTAMENTE como lo pasé (solo los dígitos, sin "+", sin

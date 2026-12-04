@@ -245,7 +245,7 @@ $seo = [
                         </div>
                     </div>
 
-                    <a href="book.php?room_id=<?php echo urlencode($currentRoom['id']); ?>" class="block text-center w-full py-3.5 bg-[#1c5457] text-white rounded-xl font-bold text-[17px] hover:bg-[#144042] transition-all shadow-md">
+                    <a href="book.php?room_id=<?php echo urlencode($currentRoom['id']); ?>" onclick="gtag('event','click_reservar',{location:'room_page',transport_type:'beacon'})" class="block text-center w-full py-3.5 bg-[#1c5457] text-white rounded-xl font-bold text-[17px] hover:bg-[#144042] transition-all shadow-md">
                         Check Availability
                     </a>
 

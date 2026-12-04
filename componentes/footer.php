@@ -38,7 +38,7 @@
                     <i data-lucide="calendar" class="w-4 h-4"></i> Reservations
                 </h4>
                 <ul class="space-y-4 text-white/60 font-medium">
-                    <li><a href="book" class="hover:text-white transition-colors">Make a Reservation</a></li>
+                    <li><a href="book" onclick="gtag('event','click_reservar',{location:'footer',transport_type:'beacon'})" class="hover:text-white transition-colors">Make a Reservation</a></li>
                     <li class="flex items-center gap-3 pt-2">
                         <i data-lucide="phone" class="w-4 h-4 text-[#2dd4bf]"></i>
                         <a href="https://api.whatsapp.com/send/?phone=5492612592729" onclick="gtag('event','whatsapp_click',{location:'footer'})" class="hover:text-white transition-colors">+54 9 2612 59-2729</a>

@@ -179,51 +179,81 @@ Todas las tools están registradas en `hp_tools_definition()` y manejadas en
 
 ## 7. Flujos conversacionales
 
-### 7.1 Flujo de reserva (link al sitio)
+### 7.1 Menú principal (FORK) — default para saludos puros
 
-1. Saludo + pedir fechas si no las hay.
-2. Si falta la fecha de salida (o duda), **asumir 1 noche** y aclarar que
-   puede extender desde el sitio.
-3. Preguntar cantidad de huéspedes si no la hay.
-4. Llamar `generate_booking_link`; responder cordial con el link.
-5. El sistema envía automáticamente el mensaje con botones
-   "¿Reservo por vos? Sí/No".
+Cuando el huésped manda un saludo puro ("Hola", "Buenas tardes", "Hola! Soy X")
+el bot responde corto y encola **3 botones interactivos**:
 
-### 7.2 Flujo de reserva asistida (end-to-end por WhatsApp)
+- 🛏 **Reservar** (`[BTN:FORK_RESERVE]`)
+- ℹ️ **Info del hostel** (`[BTN:FORK_INFO]`)
+- 📋 **Mi reserva** (`[BTN:FORK_LOOKUP]`)
 
-Disparado por `[BTN:ASSIST_YES]` o por intención explícita en texto ("sí,
-reservá", "dale, hacela vos"). Pasos:
+Detección: `hp_is_bare_greeting($text)` — regex sobre el mensaje del huésped.
+Pasa el resultado al prompt vía campo `fork_hint: show_fork|none` en el bloque
+dinámico. Claude llama `send_fork_buttons` solo si el hint lo indica. Idempotente
+por slot `fork_shown_at`.
 
-1. **Elegir habitación**: `list_available_rooms` → listar en texto +
-   `send_room_buttons` con las 3 más baratas. El huésped elige
-   (`[BTN:ROOM_<id>]` o escribe el nombre).
-2. **Datos del huésped (en 2 turnos)**:
-   - Turno A: nombre y apellido.
-   - Turno B: email (obligatorio; se valida forma con `@` y `.`).
-   - El bot NO pide teléfono, país ni documento: el tool los auto-completa
-     con el número de WhatsApp y el prefijo (hp_country_from_phone).
-   Después de cada turno: `save_guest_reservation_data(...)`.
-3. **T&C**: `send_terms_buttons`. Si tapea `TERMS_READ` →
-   `send_terms_and_conditions` + re-envío de botones.
-4. **Resumen + confirmación**: `[BTN:TERMS_ACCEPT]` →
-   `mark_terms_accepted` + `send_reservation_summary` (con botones
-   `CONFIRM_YES / CONFIRM_NO`).
-5. **Ejecutar**: `[BTN:CONFIRM_YES]` → `create_bananadesk_reservation`.
-   Éxito → código `HP-...` + `send_closing_message`. Fallo → sugerir el
-   link web como fallback (slot `proposed_link`).
+**Fallback no-texto** (sticker/imagen/audio): el `webhook.php` responde con
+texto cordial + encola el mismo fork, sin pasar por Claude.
 
-### 7.3 Re-ofrecer reserva asistida en texto
+### 7.2 Bypass del fork (intención clara)
 
-Si el huésped expresa intención ("voy a reservar", "quiero reservar", "me
-la reservás?") DESPUÉS de haber recibido el link y SIN haber usado
-`ASSIST_YES`, el bot re-ofrece explícitamente: *"Si querés te la saco acá
-mismo — te pido los datos y te la confirmo."*. Si dice sí, arranca el flujo
-asistido.
+Si el primer mensaje del huésped ya tiene intención (fechas, "disponibilidad",
+"precio", "tengo una reserva", "voluntariado", "cómo es la cocina", código HP-),
+el bot **omite el fork** y actúa directo:
 
-Se omite si ya dijo que no (`ASSIST_NO`), si ya reservó, si ya está adentro
-del flujo asistido, o si es grupo (ver 7.5).
+- Reserva → inicia el flujo asistido (7.3).
+- Reserva existente → `lookup_booking` o deriva al admin (si es problema físico).
+- Info específica → `send_facility_info` o FAQ.
+- Trabajo / voluntariado → deriva a Worldpackers.
 
-### 7.4 Precios — regla dura
+### 7.3 Flujo de reserva asistida (vía PRINCIPAL end-to-end por WhatsApp)
+
+Disparado por `[BTN:FORK_RESERVE]` o por intención de reserva directa. Pasos:
+
+0. **Juntar datos básicos** (si faltan): fechas + cantidad de huéspedes.
+   Si solo hay 1 fecha o duda entre noches → asumir 1 noche.
+1. **Elegir habitación**: `list_available_rooms` → listar en texto + `send_room_buttons`.
+2. **Datos del huésped (2 turnos)**: nombre → email. El tool auto-completa phone y
+   país desde el número de WhatsApp.
+3. **T&C**: `send_terms_buttons` → `TERMS_ACCEPT` o `TERMS_READ`.
+4. **Resumen + confirmación**: `send_reservation_summary` con `CONFIRM_YES` / `CONFIRM_NO`.
+5. **Ejecutar**: `create_bananadesk_reservation`. Éxito → HP-XXXX + closing.
+   Fallo → fallback a `generate_booking_link` (link web).
+
+### 7.4 Rama INFO (`[BTN:FORK_INFO]`)
+
+El bot pregunta "¿Qué querés saber?" y el huésped escribe. Según lo que diga:
+
+- **Comodidad con fotos** (cocina, cowork, patio, living, tv-room) →
+  `send_facility_info` (1-2 fotos + caption).
+- **Info sin fotos** (desayuno, horarios, wifi, precios, políticas) → responde
+  usando el FAQ (`hostel_faq.json`) del system prompt.
+
+Cada respuesta cierra con texto suelto: *"¿Algo más, o te armo la reserva?"* —
+si dice sí, salta al flujo asistido (cross-sell).
+
+### 7.5 Rama LOOKUP (`[BTN:FORK_LOOKUP]`)
+
+El bot pregunta "¿Cuál es tu código HP-XXX, o qué necesitás?". Si hay código →
+`lookup_booking`. Si es problema físico (no puede entrar, llega tarde) → deriva
+a `+54 9 2615 37-2767` (horario) o avisa que responden desde las 8:00.
+
+### 7.6 Detour de info en medio de reserva (Opción A)
+
+Si el huésped está en el flujo asistido (tiene slots `check_in` / `room_id` /
+`guest_data`) y pregunta por info ("¿cómo es la cocina?"), el bot:
+1. Pausa el flujo y responde la info.
+2. Cierra con "¿Seguimos con la reserva donde quedamos?".
+3. Si dice sí, retoma desde el mismo paso (slots preservados).
+
+### 7.7 Rol residual de `generate_booking_link`
+
+Ya NO es la vía principal. Se llama solo en 2 casos:
+- `create_bananadesk_reservation` falla → ofrecerlo como fallback.
+- El huésped pide explícito ("pasame el link", "prefiero la web").
+
+### 7.8 Precios — regla dura
 
 El único precio que el bot "conoce" es el devuelto por BananaDesk en el
 tool. Reglas:
@@ -237,7 +267,7 @@ tool. Reglas:
 - Si piden el "total de la reserva" calculado, derivar al link.
 - Si no tiene datos, derivar al link o al admin (en horario).
 
-### 7.5 Grupos (5 o más personas)
+### 7.9 Grupos (5 o más personas)
 
 - Detección: huésped dice ≥5, o no sabe cuántos son y lo mantiene tras
   insistir, o usa palabras como "grupo grande", "contingente", "charter",
@@ -248,7 +278,7 @@ tool. Reglas:
   hostel. **No** llamar a `list_available_rooms` ni a
   `generate_booking_link` con 5+ (bloqueado por guardrail además).
 
-### 7.6 Llegada antes del check-in
+### 7.10 Llegada antes del check-in
 
 El check-in es 15:00. Si el huésped avisa que llega antes:
 
@@ -257,20 +287,20 @@ El check-in es 15:00. Si el huésped avisa que llega antes:
 3. Recomendar la cafetería del hostel:
    `@cafesecreto.gatonegro — https://www.instagram.com/cafesecreto.gatonegro/`.
 
-### 7.7 Edge case: reserva "para esta noche" tarde
+### 7.11 Edge case: reserva "para esta noche" tarde
 
 Si la hora Argentina es > 20:00 y piden alojamiento para HOY:
 
 - Avisar que el check-in cierra a las 23:30.
 - Ofrecer el link con fecha de MAÑANA, aclarando que se puede modificar.
 
-### 7.8 Voluntariado / trabajo
+### 7.12 Voluntariado / trabajo
 
 Si preguntan por trabajar en el hostel, work-exchange, voluntariado, etc.:
 derivar a **Worldpackers** (`https://www.worldpackers.com`), sugiriendo
 buscar "Hostel Plaza Mendoza". **No** derivar al admin humano para esto.
 
-### 7.9 Tours y excursiones
+### 7.13 Tours y excursiones
 
 Confirmar que sí ofrecen, mandar link a `/tourist-events`, y sugerir al
 staff `+54 9 2615 37-2767` **solo si está abierto**. No inventar precios ni
