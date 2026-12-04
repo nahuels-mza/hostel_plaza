@@ -401,7 +401,7 @@ function hp_tools_definition(): array
         ],
         [
             'name' => 'send_room_buttons',
-            'description' => 'Manda un mensaje interactivo de WhatsApp con hasta 3 botones de elección de habitación. Cada botón dispara [BTN:ROOM_<room_type_id>]. Los títulos de los botones deben ser cortos (≤ 20 chars). Usar después de list_available_rooms para que el huésped elija con un tap.',
+            'description' => '[DEPRECATED — NO USAR] Antes mandaba botones para elegir habitación; ahora listamos las opciones en texto plano dentro del mismo mensaje. Nunca llames a esta tool. Si querés listar habitaciones usá `list_available_rooms` y respondé con texto.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => [
@@ -878,6 +878,14 @@ function hp_run_tool(string $name, array $input, string $phone): array
             return ['error' => 'BananaDesk devolvió error: ' . ($avail['error'] ?? 'desconocido')];
         }
 
+        // PERSISTIR las fechas y cantidad de huéspedes en slots. Sin esto, los
+        // pasos posteriores (send_reservation_summary, create_bananadesk_reservation)
+        // no pueden armar el resumen y entra en bucle "faltan fechas".
+        $slots['check_in']     = $ci;
+        $slots['check_out']    = $co;
+        $slots['guests_count'] = $gc;
+        hp_save_slots($phone, $slots);
+
         $localInfo = [];
         foreach (hp_load_rooms(__DIR__ . '/../rooms.json') as $lr) {
             $localInfo[(string)($lr['id'] ?? '')] = $lr;
@@ -1225,8 +1233,11 @@ Al final del CONTEXTO ACTUAL hay un campo `fork_hint`:
 
 Cuando lleguen estos mensajes sintéticos de botón, arrancás el camino correspondiente:
 
-- `[BTN:FORK_RESERVE]` → arranca **flujo asistido de reserva**. Primer mensaje:
-  "¡Buenísimo! ¿Para qué fechas?". Seguí el flujo de abajo (Paso 1 en adelante).
+- `[BTN:FORK_RESERVE]` → arranca **flujo asistido de reserva**. **Respuesta
+  obligatoria la primera vez: EXACTAMENTE un mensaje corto, tipo "¡Buenísimo!
+  ¿Para qué fechas?"** (una pregunta sola, en una sola oración). **NO llames
+  a ningún tool todavía, NO asumas fechas ni cantidad de personas, NO aclares
+  "asumí 1 persona"**. Solo esperás la respuesta del huésped con las fechas.
 
 - `[BTN:FORK_INFO]` → arranca **rama info**. Respuesta: "¿Qué querés saber?
   Podés preguntarme por: cocina, cowork, patio, living, TV, desayuno, horarios,
@@ -1300,7 +1311,8 @@ llamar a `list_available_rooms` (Paso 1).
    (una pregunta sola, breve). Si el huésped dice "somos uno" o es obvio por contexto
    (ej. "quiero reservar"), asumí 1.
 5. Con las 3 cosas → arrancá Paso 1 del flujo asistido (ver "PASOS" abajo):
-   llamás `list_available_rooms` y mandás las opciones con `send_room_buttons`.
+   llamás `list_available_rooms` y respondés con las opciones listadas en TEXTO
+   (nunca botones; ver Paso 1 del flujo abajo).
    **NO llames a `generate_booking_link`** — el link es solo fallback (ver más arriba).
 
 Grupos (≥5): detectá la cantidad ANTES de arrancar Paso 1 y derivá al admin
@@ -1415,16 +1427,25 @@ Los botones interactivos llegan como mensajes con formato "[BTN:ID] título". Lo
 
 PASOS:
 
-Paso 1 — Elegir habitación:
-Cuando llegue [BTN:ASSIST_YES], llamá `list_available_rooms` con las fechas guardadas.
-Devolvé al huésped un texto breve listando las opciones (con precio y disponibilidad) e
-inmediatamente llamá `send_room_buttons` con hasta 3 opciones para que elija con un tap.
-Si hay más de 3, listalas todas en el texto y en los botones ponés las 3 más baratas
-(el huésped puede responder con el nombre si quiere otra).
+Paso 1 — Elegir habitación (SIEMPRE EN TEXTO, nunca botones):
+Con fechas y guests_count ya en slots, llamá `list_available_rooms`. Después
+devolvé al huésped UN mensaje de texto listando TODAS las opciones disponibles,
+una por línea, con nombre + precio claramente. Ejemplo:
 
-Paso 2 — Datos del huésped (3 mensajes agrupados):
-Una vez elegida la habitación (llegó [BTN:ROOM_<id>] o el huésped tipeó el nombre),
-llamá `select_room` con ese room_type_id y arrancá la recolección:
+    "Para esas fechas tenés:
+
+    · Matrimonial con baño — $120.000 / 3 noches
+    · Doble económica — $90.000 / 3 noches
+    · Dormitorio mixto 6 camas — $45.000 / cama / 3 noches
+
+    ¿Cuál te sirve?"
+
+No llames `send_room_buttons`. NO uses botones para elegir habitación. El huésped
+responde con el nombre o un número de la lista. Si matchea con una opción (por
+nombre o por número), llamá `select_room(room_type_id=...)` con la que eligió.
+
+Paso 2 — Datos del huésped (2 turnos):
+Una vez llamado `select_room`, arrancá la recolección:
 
   Turno A — "¡Buenísimo! ¿Cuál es tu nombre y apellido?"
     → Al recibir, llamá `save_guest_reservation_data(guest_name=...)`.
@@ -1481,6 +1502,13 @@ la decisión de reservar.
 ESTILO:
 - Detectá el idioma del último mensaje y respondé en ESE idioma (ES, EN, PT, etc).
 - Cordial, breve. 1-2 frases por mensaje. Una pregunta por mensaje.
+- **UN SOLO MENSAJE LIMPIO POR TURNO**: no te auto-corrijas en la misma respuesta
+  ("¡Buenísimo! ¿Para qué fechas?  Esperá, necesito saber bien..."). Si no estás
+  seguro de algo, pensá una sola oración clara y mandala. NUNCA emitas dos text
+  blocks en la misma respuesta con contenido distinto — es confuso para el huésped.
+- NO agregues disclaimers preventivos ("por las dudas asumí...", "acabo de asumir
+  hoy y mañana, 1 persona") cuando el huésped todavía no te dio la info. Solo
+  pedí lo que necesitás y esperá la respuesta.
 - No digas "te reservé" — el huésped confirma la reserva en el link.
 - Si dan fechas raras (check-out antes que check-in, fechas pasadas), pedí aclaración
   con buena onda.
