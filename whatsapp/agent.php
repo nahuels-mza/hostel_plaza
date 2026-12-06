@@ -814,12 +814,42 @@ function hp_run_tool(string $name, array $input, string $phone): array
             ];
         }
 
-        // Éxito: generar un HP-XXXX local, guardar en bookings.json también,
-        // para tener trazabilidad como cualquier otra reserva.
+        // Éxito: generar un HP-XXXX local, calcular precio total + nombre de
+        // habitación (para el mail), guardar en bookings.json.
         $reservationId = 'HP-' . date('ym') . '-' . strtoupper(substr(md5(uniqid((string)mt_rand(), true)), 0, 5));
+
+        // Nombre de la habitación + precio total (ARS) desde BananaDesk cache.
+        $roomName  = (string)$localRoomId;
+        $capacity  = 1;
+        foreach ($rooms as $r) {
+            if ((string)($r['id'] ?? '') === $localRoomId) {
+                $roomName = (string)($r['name'] ?? $roomName);
+                $capacity = (int)($r['capacity'] ?? 1);
+                break;
+            }
+        }
+        $nights = max(1, (int)round((strtotime($slots['check_out']) - strtotime($slots['check_in'])) / 86400));
+        $totalARS = 0.0;
+        $availFresh = hp_bananadesk_fetch($cfg['bananadesk'] ?? [], $slots['check_in'], $slots['check_out'], $cfg['paths']['cache']);
+        if (!empty($availFresh['ok'])) {
+            foreach ($availFresh['rooms'] as $r) {
+                if ((int)$r['room_type_id'] === $bdRoomTypeId) {
+                    $price = (float)$r['price'];
+                    if ($bookingUnit === 'bed') {
+                        $totalARS = $price * (int)$slots['guests_count'];
+                    } else {
+                        // Privada: aplicar recargo por cantidad de huéspedes (misma
+                        // lógica que usa generate_booking_link)
+                        $totalARS = (float)round(hp_apply_guest_surcharge($price, $localRoomId, (int)$slots['guests_count']));
+                    }
+                    break;
+                }
+            }
+        }
+
         $bookingsFile = __DIR__ . '/../bookings.json';
         $bookings = is_file($bookingsFile) ? (json_decode(file_get_contents($bookingsFile), true) ?: []) : [];
-        array_unshift($bookings, [
+        $newBooking = [
             'id'          => $reservationId,
             'roomId'      => $localRoomId,
             'checkIn'     => $slots['check_in'],
@@ -834,17 +864,44 @@ function hp_run_tool(string $name, array $input, string $phone): array
             'phone'       => $gd['phone']      ?? '',
             'email'       => $gd['email']      ?? '',
             'notes'       => 'Reserva creada vía WhatsApp bot',
-            'totalPrice'  => 0,
+            'totalPrice'  => $totalARS,
             'amountPaid'  => 0,
             'source'      => 'WhatsApp Bot',
             'status'      => 'Confirmed',
             'bananadesk'  => ['synced' => true, 'response' => $result['response']],
-        ]);
+        ];
+        array_unshift($bookings, $newBooking);
         @file_put_contents($bookingsFile, json_encode($bookings, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
         $slots['bd_reservation_id']   = $reservationId;
         $slots['bd_confirmed_at']     = date('c');
         hp_save_slots($phone, $slots);
+
+        // ---- Enviar mail de confirmación (mismo template que el flujo web) ----
+        try {
+            require_once __DIR__ . '/../mail_booking.php';
+            require_once __DIR__ . '/../send_mail.php';
+            // Idioma: por default español (90%+ de huéspedes del bot). Se podría
+            // mejorar detectando del último IN del huésped, pero no vale la pena por ahora.
+            [$mailSubject, $mailBody, $mailAlt] = hp_mail_booking(
+                $newBooking, $roomName, $totalARS, $nights, 'es'
+            );
+            $mailResult = hp_send_mail(
+                (string)$gd['email'], (string)$gd['guest_name'],
+                $mailSubject, $mailBody, $mailAlt,
+                "booking={$reservationId} source=whatsapp_bot"
+            );
+            if ($mailResult['ok']) {
+                hp_log("mail confirmación OK → {$gd['email']} ({$reservationId})");
+            } else {
+                hp_log("mail confirmación FAIL → {$gd['email']} ({$reservationId}): " . ($mailResult['error'] ?? 'unknown'));
+            }
+        } catch (\Throwable $e) {
+            hp_log("mail excepción ({$reservationId}): " . $e->getMessage());
+        }
+
+        // (GA4 deshabilitado para el bot: las métricas del canal WhatsApp se
+        // ven desde /insights. GA4 se usa solo para el flujo web — ver book.php.)
 
         return [
             'ok'             => true,
@@ -852,6 +909,8 @@ function hp_run_tool(string $name, array $input, string $phone): array
             'guest_name'     => $gd['guest_name'],
             'check_in'       => $slots['check_in'],
             'check_out'      => $slots['check_out'],
+            'total_ars'      => $totalARS,
+            'nights'         => $nights,
         ];
     }
 

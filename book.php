@@ -720,8 +720,9 @@ $seo = [
                         // Nombre estándar de GA4 para poder importarla a Google Ads.
                         gtag('event', 'purchase', {
                             transaction_id: <?php echo json_encode($newReservationId); ?>,
-                            value: <?php echo json_encode($newBooking['totalPrice']); ?>,
-                            currency: 'USD',
+                            value: <?php echo json_encode($totalPriceARS); ?>,
+                            currency: 'ARS',
+                            source: 'web',  // vs 'whatsapp_bot' (ver whatsapp/ga4.php)
                             items: [{ item_id: <?php echo json_encode((string)$newBooking['roomId']); ?> }]
                         });
                     });

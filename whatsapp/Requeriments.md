@@ -134,6 +134,13 @@ Todas las tools están registradas en `hp_tools_definition()` y manejadas en
   room_type_id`, llama a `hp_bananadesk_reserve()` y guarda también la
   reserva en `bookings.json` con un código `HP-YYMM-XXXXX` local. Si falla,
   sugiere el link web como fallback.
+  **Side-effects al confirmar (ok:true):**
+  - Calcula `totalPrice` (ARS) desde el cache de BananaDesk + recargo por
+    huéspedes (misma lógica que `generate_booking_link`).
+  - **Envía mail de confirmación** al huésped vía `hp_mail_booking()` +
+    `hp_send_mail()` — mismo template que el flujo web; idioma default `es`.
+  - Métricas del canal WhatsApp se miden desde `/insights`, no desde GA4.
+    (GA4 queda solo para el canal web — ver `book.php`.)
 
 ### 6.2 Reservas existentes
 

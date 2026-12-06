@@ -53,4 +53,5 @@ return [
     // del de staff/admin y cafetería. Ver insights.php.
     'insights_user' => '',
     'insights_pass' => '',
+
 ];
