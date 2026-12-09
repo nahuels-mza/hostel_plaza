@@ -305,7 +305,7 @@ Si la hora Argentina es > 20:00 y piden alojamiento para HOY:
 
 Si preguntan por trabajar en el hostel, work-exchange, voluntariado, etc.:
 derivar a **Worldpackers** (`https://www.worldpackers.com`), sugiriendo
-buscar "Hostel Plaza Mendoza". **No** derivar al admin humano para esto.
+buscar "Hostel Plaza Mendoza".
 
 ### 7.13 Tours y excursiones
 

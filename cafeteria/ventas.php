@@ -104,9 +104,38 @@ $tabTypeLabels = ['mesa' => 'Mesa', 'evento' => 'Evento', 'mostrador' => 'Mostra
                             </tr>
                         </tbody>
                     </table>
+                    <div class="text-right mt-3">
+                        <button type="button" class="delete-sale text-xs text-red-500 hover:text-red-700 px-2 py-1" data-id="<?= htmlspecialchars($sale['id']) ?>">Eliminar venta</button>
+                    </div>
                 </div>
             <?php endforeach; ?>
         </section>
     </main>
+
+    <script>
+        document.querySelectorAll('.delete-sale').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (!confirm('¿Eliminar esta venta del historial? No se puede deshacer y el stock NO se devuelve.')) return;
+                btn.disabled = true;
+                try {
+                    const res = await fetch('/cafeteriagatonegro/delete_sale.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ sale_id: btn.dataset.id }),
+                    });
+                    const data = await res.json();
+                    if (!data.ok) {
+                        alert('No se pudo eliminar la venta (' + (data.error || 'error') + ').');
+                        btn.disabled = false;
+                        return;
+                    }
+                    window.location.reload();
+                } catch (e) {
+                    alert('Error de conexión. Intentá de nuevo.');
+                    btn.disabled = false;
+                }
+            });
+        });
+    </script>
 </body>
 </html>

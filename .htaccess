@@ -3,6 +3,31 @@ Options -MultiViews -Indexes
 RewriteEngine On
 RewriteBase /
 
+# 1b. Dominio canónico: https://hostelplaza.com.ar (siempre HTTPS, sin www).
+# - Solo GET/HEAD: un 301 sobre un POST perdería el body.
+# - Se excluye /whatsapp/ (el webhook de Meta no sigue redirecciones).
+# - La query string (utm_*, gclid, fbclid) se conserva: la sustitución no define una propia.
+# - X-Forwarded-Proto evita un bucle si el hosting termina el SSL en un proxy.
+# - Solo actúa sobre este dominio, así que no afecta a localhost.
+# www (http o https) -> https sin www, en un solo salto
+RewriteCond %{HTTP_HOST} ^www\.hostelplaza\.com\.ar$ [NC]
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{REQUEST_URI} !^/whatsapp/
+RewriteRule ^(.*)$ https://hostelplaza.com.ar/$1 [R=301,L]
+# http sin www -> https
+RewriteCond %{HTTP_HOST} ^hostelplaza\.com\.ar$ [NC]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{REQUEST_URI} !^/whatsapp/
+RewriteRule ^(.*)$ https://hostelplaza.com.ar/$1 [R=301,L]
+
+# 1c. /index y /index.php son duplicados de la home: unificar en "/".
+# THE_REQUEST es la petición original del cliente, por eso no hay bucle con DirectoryIndex.
+RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\ /index(\.php)?(\?[^\ ]*)?\ HTTP/
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteRule ^index(\.php)?$ / [R=301,L]
+
 # 2. Fix the /admin folder specifically
 # If someone goes to /admin, force it to load /admin/index.php
 RewriteCond %{REQUEST_FILENAME} -d
@@ -42,6 +67,7 @@ RewriteRule ^cafeteriagatonegro/add_item\.php$ cafeteria/add_item.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/remove_item\.php$ cafeteria/remove_item.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/cancel_comanda\.php$ cafeteria/cancel_comanda.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/close_comanda\.php$ cafeteria/close_comanda.php [L,QSA]
+RewriteRule ^cafeteriagatonegro/delete_sale\.php$ cafeteria/delete_sale.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/update_stock\.php$ cafeteria/update_stock.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/update_ingredient\.php$ cafeteria/update_ingredient.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/add_purchase\.php$ cafeteria/add_purchase.php [L,QSA]
