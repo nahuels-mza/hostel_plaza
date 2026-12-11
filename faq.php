@@ -10,6 +10,29 @@ $seo = [
 $faqPath = __DIR__ . '/hostel_faq.json';
 $faqData = is_file($faqPath) ? json_decode(file_get_contents($faqPath), true) : ['categories' => []];
 $faqCategories = $faqData['categories'] ?? [];
+
+// --- FAQPage (datos estructurados) generado desde el mismo JSON ---
+// Así buscadores y asistentes de IA leen las mismas respuestas que ve el huésped.
+$_faqEntities = [];
+foreach ($faqCategories as $_cat) {
+    foreach (($_cat['items'] ?? []) as $_it) {
+        $_q = trim((string)($_it['q'] ?? ''));
+        $_a = trim(html_entity_decode(strip_tags((string)($_it['a'] ?? '')), ENT_QUOTES, 'UTF-8'));
+        if ($_q === '' || $_a === '') continue;
+        $_faqEntities[] = [
+            '@type'          => 'Question',
+            'name'           => $_q,
+            'acceptedAnswer' => ['@type' => 'Answer', 'text' => $_a],
+        ];
+    }
+}
+if ($_faqEntities) {
+    $seo['schema'] = [
+        '@context'   => 'https://schema.org',
+        '@type'      => 'FAQPage',
+        'mainEntity' => $_faqEntities,
+    ];
+}
 ?>
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
@@ -123,6 +146,7 @@ $faqCategories = $faqData['categories'] ?? [];
                 i.classList.remove('active');
             });
             item.classList.add('active');
+            gtag('event', 'faq_open', {transport_type: 'beacon'});
         }
 
     </script>

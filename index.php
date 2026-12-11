@@ -12,8 +12,8 @@ $todayPrices = hp_today_prices(__DIR__);
 
 // --- SEO ---
 $seo = [
-    'title'       => 'Hostel Plaza Mendoza | Boutique Hostel in the City Center',
-    'description' => 'Located in a beautifully preserved heritage house, we offer a unique blend of historical charm and modern comfort in the true spirit of Mendoza. Book direct.',
+    'title'       => 'Hostel in Mendoza City Center | Hostel Plaza, near Plaza Independencia',
+    'description' => "Boutique hostel in a heritage house in Mendoza's city center, a 2-minute walk from Plaza Independencia. Free breakfast. Book direct, pay at check-in.",
     'url'         => 'https://hostelplaza.com.ar/',
     'image'       => 'https://cf.bstatic.com/xdata/images/hotel/max1024x768/633284365.jpg?k=fc4866488d6a9f7bb753b918edac964136059bbde98f4e13f80bb63fae7c1d81&o=',
     'schema'      => [
@@ -27,15 +27,19 @@ $seo = [
         'description' => 'Boutique hostel in a beautifully preserved heritage house in the heart of Mendoza, Argentina. Private rooms and shared dorms, colonial courtyard, wine tours, and Andes adventures.',
         'address'     => [
             '@type'           => 'PostalAddress',
+            'streetAddress'   => 'Av. Bartolomé Mitre 1237',
             'addressLocality' => 'Mendoza',
             'addressRegion'   => 'Mendoza',
             'addressCountry'  => 'AR',
         ],
+        // Mismo punto que el mapa de la sección "Our Location".
         'geo' => [
             '@type'     => 'GeoCoordinates',
-            'latitude'  => -32.8908,
-            'longitude' => -68.8272,
+            'latitude'  => -32.8882652,
+            'longitude' => -68.8438826,
         ],
+        'hasMap'   => 'https://www.google.com/maps/dir/?api=1&destination=-32.8882652,-68.8438826',
+        'inLanguage' => ['es', 'en', 'pt'],
         'priceRange'       => '$$',
         'checkinTime'      => '14:00',
         'checkoutTime'     => '11:00',
@@ -82,6 +86,7 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <?php require_once __DIR__ . '/dev_env.php'; if (!hp_is_localhost()): ?><link rel="preload" as="image" href="/hero-img?p=index" fetchpriority="high"><?php endif; ?>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 
@@ -219,7 +224,49 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
 
     <div class="h-40 md:h-20"></div>
 
-    <section id="rooms" class="py-16 px-6 max-w-7xl mx-auto w-full bg-slate-50">
+    <!-- LA CASA: cuenta la historia antes de llegar a los botones de reserva -->
+    <section id="the-house" data-track-view="ver_la_casa" class="py-16 px-6 max-w-7xl mx-auto w-full">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div>
+                <span class="text-teal font-bold tracking-widest uppercase text-sm mb-4 block">The house</span>
+                <h2 class="text-3xl md:text-5xl font-serif leading-tight mb-6">A heritage house, two minutes from Plaza Independencia</h2>
+                <p class="text-slate-600 leading-relaxed mb-4">
+                    Hostel Plaza lives in a traditional house from the early 20th century, in Mendoza's Ciudad Nueva, rebuilt after the 1861 earthquake.
+                    High ceilings, thick walls and an inner courtyard, the way aristocratic Mendoza homes were built.
+                </p>
+                <p class="text-slate-600 leading-relaxed mb-8">
+                    We kept the original floor tiles and woodwork. Look for them in the common areas: small details left behind for the history buffs staying with us.
+                </p>
+                <a href="history" onclick="gtag('event','casa_click',{location:'home_the_house',transport_type:'beacon'})"
+                   class="inline-flex items-center gap-2 py-4 px-8 bg-teal text-white rounded-2xl font-bold transition-all shadow-sm border-2 border-teal hover:bg-teal-hover">
+                    Read the story of the house <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </a>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <?php
+                $homeAmenities = [
+                    ['coffee',   'Free breakfast included'],
+                    ['wifi',     'Free fiber-optic Wi-Fi'],
+                    ['utensils', 'Fully equipped shared kitchen'],
+                    ['flame',    'Courtyard with parrilla (BBQ)'],
+                    ['sofa',     'Shared lounge and TV room'],
+                    ['luggage',  'Free luggage storage after check-out'],
+                    ['languages','Staff speaks Spanish, English and Portuguese'],
+                    ['calendar-heart', 'Communal dinners, wine tastings and tours'],
+                ];
+                foreach ($homeAmenities as [$icon, $label]): ?>
+                <div class="flex items-start gap-3 bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
+                    <div class="w-9 h-9 rounded-xl bg-teal/10 flex items-center justify-center shrink-0">
+                        <i data-lucide="<?php echo $icon; ?>" class="w-5 h-5 text-teal"></i>
+                    </div>
+                    <p class="text-sm font-medium text-slate-700 leading-snug pt-1.5"><?php echo htmlspecialchars($label); ?></p>
+                </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </section>
+
+    <section id="rooms"class="py-16 px-6 max-w-7xl mx-auto w-full bg-slate-50">
         <?php hp_carrousel([
             'id'      => 'rooms',
             'eyebrow' => 'Rest & Recharge',
@@ -228,7 +275,7 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
             'card'    => function ($room) { ?>
             <div class="<?php echo HP_CARROUSEL_SLIDE; ?> group bg-white rounded-[2rem] overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 border border-slate-100 flex flex-col relative">
                 <div class="h-72 relative room-card-image-container">
-                    <img src="<?php echo htmlspecialchars($room['image']); ?>" alt="<?php echo htmlspecialchars($room['name']); ?>" class="w-full h-full object-cover">
+                    <img src="<?php echo htmlspecialchars($room['image']); ?>" alt="<?php echo htmlspecialchars($room['name']); ?>" class="w-full h-full object-cover" loading="lazy" decoding="async">
 
                     <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent opacity-60 group-hover:opacity-80 transition-opacity"></div>
 
@@ -263,6 +310,59 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
             </div>
             <?php },
         ]); ?>
+        <div class="text-center mt-10">
+            <a href="rooms" onclick="gtag('event','ver_habitaciones',{location:'home_rooms_all',transport_type:'beacon'})"
+               class="inline-flex items-center gap-2 py-4 px-8 bg-white text-teal rounded-2xl font-bold transition-all shadow-sm border-2 border-teal hover:bg-slate-50">
+                View all rooms &amp; prices <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </a>
+        </div>
+    </section>
+
+    <!-- POR QUÉ RESERVAR DIRECTO + bot y persona -->
+    <section id="book-direct" data-track-view="ver_beneficios_directo" class="py-16 px-6 bg-teal text-white">
+        <div class="max-w-7xl mx-auto">
+            <div class="max-w-3xl mb-12">
+                <span class="text-teal-200 font-bold tracking-widest uppercase text-sm mb-4 block">Book direct</span>
+                <h2 class="text-3xl md:text-5xl font-serif leading-tight mb-4">Why book directly with us</h2>
+                <p class="text-white/80 text-lg">Same house, same rooms, and you deal with the people who will welcome you.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <?php
+                $directReasons = [
+                    ['wallet',          'Pay at check-in',        'No payment required upfront. You can also pay a deposit online if you prefer.'],
+                    ['calendar-check',  'Flexible cancellation',  'Choose the flexible rate and cancel free of charge up to 48 hours before check-in.'],
+                    ['message-circle',  'A real person, in your language', 'Our team speaks Spanish, English and Portuguese and answers by WhatsApp.'],
+                    ['map',             'Local tips and tours',   'We arrange wine tours, paragliding and rafting, and tell you what to do in Mendoza.'],
+                ];
+                foreach ($directReasons as [$icon, $ttl, $txt]): ?>
+                <div class="bg-white/10 border border-white/15 rounded-3xl p-6">
+                    <i data-lucide="<?php echo $icon; ?>" class="w-7 h-7 text-teal-200 mb-4"></i>
+                    <h3 class="font-bold text-lg mb-2"><?php echo htmlspecialchars($ttl); ?></h3>
+                    <p class="text-white/80 text-sm leading-relaxed"><?php echo htmlspecialchars($txt); ?></p>
+                </div>
+                <?php endforeach; ?>
+            </div>
+
+            <div class="mt-12 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white text-slate-900 rounded-3xl p-8">
+                    <h3 class="font-serif font-bold text-2xl mb-2">Ready to book?</h3>
+                    <p class="text-slate-500 mb-6">Check live availability and prices for your dates.</p>
+                    <a href="book" onclick="gtag('event','click_reservar',{location:'home_book_direct',transport_type:'beacon'})"
+                       class="inline-block py-4 px-8 bg-teal text-white rounded-2xl font-bold transition-all shadow-sm hover:bg-teal-hover">Check availability</a>
+                </div>
+                <div class="bg-white text-slate-900 rounded-3xl p-8">
+                    <h3 class="font-serif font-bold text-2xl mb-2">Two ways to get an answer</h3>
+                    <p class="text-slate-500 mb-4 leading-relaxed">
+                        Our WhatsApp assistant replies right away about prices, rooms, parking and location.
+                        For reservations and special requests, a person from our team takes over.
+                    </p>
+                    <a href="https://api.whatsapp.com/send/?phone=5492612592729" onclick="gtag('event','whatsapp_click',{location:'home_book_direct'})"
+                       class="inline-flex items-center gap-2 py-3 px-6 border-2 border-teal text-teal rounded-2xl font-bold transition-all hover:bg-slate-50">
+                        <i data-lucide="message-circle" class="w-4 h-4"></i> Chat on WhatsApp
+                    </a>
+                </div>
+            </div>
+        </div>
     </section>
 
     <?php if ($areas): ?>
@@ -401,7 +501,7 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
 
     <section class="relative bg-booking py-24 overflow-hidden">
         <div class="absolute inset-0 z-0 opacity-20">
-            <img src="https://cf.bstatic.com/xdata/images/hotel/max1024x768/1337158401.jpg?k=b28097b21b7c0273&o=" alt="Hostel Plaza" class="w-full h-full object-cover">
+            <img src="https://cf.bstatic.com/xdata/images/hotel/max1024x768/1337158401.jpg?k=b28097b21b7c0273&o=" alt="Hostel Plaza" class="w-full h-full object-cover" loading="lazy" decoding="async">
         </div>
         <div class="max-w-7xl mx-auto px-6 relative z-10">
             <div class="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
@@ -522,6 +622,21 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
                 }
                 gtag('event', 'click_reservar', {location: 'home_hero', transport_type: 'beacon'});
             });
+        })();
+
+        // --- Medición: una vez por visita, cuando el bloque se ve en pantalla ---
+        // (data-track-view="nombre_del_evento" en la <section>)
+        (function () {
+            const targets = document.querySelectorAll('[data-track-view]');
+            if (!targets.length || !('IntersectionObserver' in window)) return;
+            const io = new IntersectionObserver(function (entries) {
+                entries.forEach(function (en) {
+                    if (!en.isIntersecting) return;
+                    gtag('event', en.target.getAttribute('data-track-view'), {location: 'home'});
+                    io.unobserve(en.target);
+                });
+            }, {threshold: 0.4});
+            targets.forEach(function (t) { io.observe(t); });
         })();
 
         // Review Randomizer Script

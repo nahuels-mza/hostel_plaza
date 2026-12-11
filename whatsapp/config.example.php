@@ -61,7 +61,7 @@ return [
         'booking_url'  => 'https://hostelplaza.com.ar/book.php',
         'check_in'     => '14:00',
         'check_out'    => '11:00',
-        'breakfast'    => '07:30 - 10:00',
+        'breakfast'    => '08:00 - 10:00',
     ],
 
     // --- Comportamiento ---

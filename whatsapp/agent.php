@@ -369,7 +369,7 @@ function hp_tools_definition(): array
         ],
         [
             'name' => 'create_bananadesk_reservation',
-            'description' => 'Crea la reserva en BananaDesk (motor real). SOLO usar cuando: (1) tenés los slots requeridos: check_in, check_out, guests_count, room_id, guest_name, email (el phone sale del número de WhatsApp); (2) el huésped ya vio el resumen y confirmó; (3) el huésped ya aceptó las T&C (slot terms_accepted). Devuelve {ok:true, reservation_id} o {ok:false, error}. Si falla, sugerí al huésped usar el link web como fallback.',
+            'description' => 'Crea la reserva en BananaDesk (motor real). SOLO usar cuando: (1) tenés los slots requeridos: check_in, check_out, guests_count, room_id, guest_name, email (el phone sale del número de WhatsApp); (2) el huésped ya vio el resumen y confirmó; (3) el huésped ya aceptó las T&C (slot terms_accepted). Devuelve {ok:true, reservation_id, payment_requested, payment_note} o {ok:false, error}. Si `payment_requested:true`, el tool YA encoló un mensaje con el alias y el monto a transferir — tu texto no debe duplicar esa info (seguí la instrucción del campo `payment_note`). Si falla, sugerí al huésped el link web como fallback.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => new stdClass(),
@@ -903,14 +903,45 @@ function hp_run_tool(string $name, array $input, string $phone): array
         // (GA4 deshabilitado para el bot: las métricas del canal WhatsApp se
         // ven desde /insights. GA4 se usa solo para el flujo web — ver book.php.)
 
+        // ---- Solicitud de pago (50% transferencia) — solo huéspedes de Argentina
+        // (prefijo +54 9...). El bot NO verifica la transferencia; solo deja el
+        // pedido con el alias y el monto. El resto lo maneja el staff.
+        $paymentRequested = false;
+        if (str_starts_with((string)$phone, '549')) {
+            $deposit = (int)round($totalARS / 2);
+            $fmt = fn($n) => number_format($n, 0, ',', '.');
+            $gc  = (int)$slots['guests_count'];
+            $paymentMsg = "💳 *Tu reserva ha sido creada.*\n"
+                       . "Para *confirmarla* tenés que transferir el *50%* al alias:\n\n"
+                       . "➡️  *HOSTELPLAZA*  (Matías Daszkal)\n\n"
+                       . "━━━━━━━━━━━━━━━━━━\n"
+                       . "*Resumen de tu reserva*\n"
+                       . "━━━━━━━━━━━━━━━━━━\n"
+                       . "📅 Ingreso: *{$slots['check_in']}*\n"
+                       . "📅 Salida:  *{$slots['check_out']}*  ({$nights} noche" . ($nights === 1 ? '' : 's') . ")\n"
+                       . "👥 Cantidad de personas: *{$gc}*\n"
+                       . "🛏 Habitación: *{$roomName}*\n"
+                       . "💰 Total: *\$" . $fmt($totalARS) . " ARS*\n"
+                       . "💸 A transferir ahora: *\$" . $fmt($deposit) . " ARS*\n\n"
+                       . "Cuando tengas el comprobante, pasámelo por acá para que el staff lo registre. 🙌\n\n"
+                       . "Código de reserva: *{$reservationId}*";
+            hp_queue_after_reply($phone, ['kind' => 'text', 'body' => $paymentMsg]);
+            $paymentRequested = true;
+            hp_log("payment request encolado para {$phone} ({$reservationId}, 50%=\${$deposit} ARS)");
+        }
+
         return [
-            'ok'             => true,
-            'reservation_id' => $reservationId,
-            'guest_name'     => $gd['guest_name'],
-            'check_in'       => $slots['check_in'],
-            'check_out'      => $slots['check_out'],
-            'total_ars'      => $totalARS,
-            'nights'         => $nights,
+            'ok'                 => true,
+            'reservation_id'     => $reservationId,
+            'guest_name'         => $gd['guest_name'],
+            'check_in'           => $slots['check_in'],
+            'check_out'          => $slots['check_out'],
+            'total_ars'          => $totalARS,
+            'nights'             => $nights,
+            'payment_requested'  => $paymentRequested,
+            'payment_note'       => $paymentRequested
+                ? 'El bot ya encoló (después de tu respuesta) el mensaje con el alias y el 50% a transferir. En TU respuesta de texto NO repitas esos datos — solo decí algo cordial y corto tipo "¡Listo! Te paso los datos de pago abajo 👇".'
+                : 'El huésped no es de Argentina (+549); no se solicita transferencia. Terminá cordial sin mencionar pago.',
         ];
     }
 
@@ -1530,8 +1561,16 @@ Cuando llegue [BTN:TERMS_ACCEPT], llamá `mark_terms_accepted` y después
 
 Paso 5 — Ejecutar la reserva:
 Al llegar [BTN:CONFIRM_YES], llamá `create_bananadesk_reservation`.
-- Si `ok:true` → respondé algo como: "¡Listo! Reserva confirmada ✅ Código: HP-XXXX.
-  Te llegará confirmación por email."
+- Si `ok:true`:
+  - Si el tool devolvió `payment_requested: true` (huésped argentino) → tu
+    respuesta de texto DEBE ser corta tipo: "¡Listo! Reserva confirmada ✅
+    Código: *HP-XXXX*. Te llegó confirmación por email. Abajo te paso los datos
+    de pago 👇". **NO repitas el alias, el 50%, ni el resumen** — el sistema ya
+    los encoló como mensaje aparte justo después de tu texto. Si repetís los
+    datos, el huésped los ve dos veces.
+  - Si `payment_requested: false` (huésped no argentino) → respondé algo como:
+    "¡Listo! Reserva confirmada ✅ Código: *HP-XXXX*. Te llegará confirmación
+    por email." sin mencionar transferencia ni pago.
 - Si `ok:false` → sugerí el link web como fallback: "Ups, hubo un problema
   ({error}). Podés terminar la reserva desde el link que te pasé antes:
   {proposed_link}. También podés cambiar de habitación desde ahí."

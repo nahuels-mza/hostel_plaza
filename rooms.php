@@ -23,7 +23,7 @@ foreach ($rooms as $_i => $_r) {
 }
 $seo = [
     'title'       => 'Rooms & Rates | Hostel Plaza Mendoza',
-    'description' => 'Private rooms and shared dorms in the center of Mendoza, Argentina. Real-time availability and prices. Choose from single, double, female-only dorms and mixed dorms.',
+    'description' => 'Private rooms and shared dorms at our hostel in Mendoza city center, near Plaza Independencia. Real-time availability and prices, free breakfast. Book direct.',
     'url'         => 'https://hostelplaza.com.ar/rooms',
     'image'       => 'https://cf.bstatic.com/xdata/images/hotel/max1024x768/729495898.jpg?k=35f2d062726868da5ba53f68a2d7f964da6e6839de4e4476b483ec6b909ee07c&o=',
     'schema'      => [
@@ -118,7 +118,7 @@ $seo = [
                 <div class="group bg-white rounded-[2rem] overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 border border-slate-100 flex flex-col relative">
 
                     <div class="h-72 relative room-card-image-container">
-                        <img src="<?php echo htmlspecialchars($room['image']); ?>" alt="<?php echo htmlspecialchars($room['name']); ?>" class="w-full h-full object-cover">
+                        <img src="<?php echo htmlspecialchars($room['image']); ?>" alt="<?php echo htmlspecialchars($room['name']); ?>" class="w-full h-full object-cover" loading="lazy" decoding="async">
 
                         <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent opacity-60 group-hover:opacity-80 transition-opacity"></div>
 

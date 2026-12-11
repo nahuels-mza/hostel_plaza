@@ -139,6 +139,12 @@ Todas las tools están registradas en `hp_tools_definition()` y manejadas en
     huéspedes (misma lógica que `generate_booking_link`).
   - **Envía mail de confirmación** al huésped vía `hp_mail_booking()` +
     `hp_send_mail()` — mismo template que el flujo web; idioma default `es`.
+  - **Solicitud de pago** (solo huéspedes argentinos, prefijo `+549`): encola
+    un mensaje aparte con el **alias HOSTELPLAZA** (Matías Daszkal), el total
+    y el **50% a transferir**. El bot no verifica la transferencia — solo deja
+    el pedido para que lo resuelva el staff. El tool devuelve
+    `payment_requested: true` y `payment_note` con instrucciones para que
+    Claude NO repita la info en su texto.
   - Métricas del canal WhatsApp se miden desde `/insights`, no desde GA4.
     (GA4 queda solo para el canal web — ver `book.php`.)
 
