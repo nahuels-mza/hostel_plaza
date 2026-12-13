@@ -13,6 +13,7 @@
  *       'title'    => 'Private & Shared Rooms',
  *       'subtitle' => '',                      // párrafo bajo el título (opcional)
  *       'items'    => $rooms,
+ *       'dark'     => false,                   // true = encabezado en blanco (sección con fondo oscuro)
  *       'card'     => function ($room, $i) { ?>
  *           <div class="<?php echo HP_CARROUSEL_SLIDE; ?> bg-white ...">
  *               ...
@@ -190,22 +191,23 @@ function hp_carrousel(array $o): void
     $subtitle = (string)($o['subtitle'] ?? '');
     $items    = $o['items'] ?? [];
     $card     = $o['card']  ?? null;
+    $dark     = !empty($o['dark']);
 
     hp_carrousel_assets();
     ?>
     <div class="flex flex-col md:flex-row justify-between items-end mb-12 gap-6">
         <div class="text-left">
             <?php if ($eyebrow !== ''): ?>
-            <span class="text-teal font-bold tracking-widest uppercase text-sm mb-4 block"><?php echo htmlspecialchars($eyebrow); ?></span>
+            <span class="<?php echo $dark ? 'text-teal-200' : 'text-teal'; ?> font-bold tracking-widest uppercase text-sm mb-4 block"><?php echo htmlspecialchars($eyebrow); ?></span>
             <?php endif; ?>
-            <h2 class="text-4xl md:text-5xl mb-4 font-serif"><?php echo htmlspecialchars($title); ?></h2>
+            <h2 class="text-4xl md:text-5xl mb-4 font-serif <?php echo $dark ? 'text-white' : ''; ?>"><?php echo htmlspecialchars($title); ?></h2>
             <?php if ($subtitle !== ''): ?>
-            <p class="text-slate-500 max-w-2xl"><?php echo htmlspecialchars($subtitle); ?></p>
+            <p class="<?php echo $dark ? 'text-white/70' : 'text-slate-500'; ?> max-w-2xl"><?php echo htmlspecialchars($subtitle); ?></p>
             <?php endif; ?>
         </div>
         <div class="hidden md:flex gap-3 shrink-0">
-            <button type="button" data-hp-carrousel-target="<?php echo $id; ?>" data-hp-carrousel-dir="-1" aria-label="Previous" class="w-12 h-12 rounded-full border border-slate-200 flex items-center justify-center text-slate-400 hover:bg-teal hover:text-white hover:border-teal transition-all shadow-sm"><i data-lucide="chevron-left"></i></button>
-            <button type="button" data-hp-carrousel-target="<?php echo $id; ?>" data-hp-carrousel-dir="1" aria-label="Next" class="w-12 h-12 rounded-full border border-slate-200 flex items-center justify-center text-slate-400 hover:bg-teal hover:text-white hover:border-teal transition-all shadow-sm"><i data-lucide="chevron-right"></i></button>
+            <button type="button" data-hp-carrousel-target="<?php echo $id; ?>" data-hp-carrousel-dir="-1" aria-label="Previous" class="w-12 h-12 rounded-full border flex items-center justify-center transition-all shadow-sm <?php echo $dark ? 'border-white/40 text-white hover:bg-white hover:text-teal hover:border-white' : 'border-slate-200 text-slate-400 hover:bg-teal hover:text-white hover:border-teal'; ?>"<i data-lucide="chevron-left"></i></button>
+            <button type="button" data-hp-carrousel-target="<?php echo $id; ?>" data-hp-carrousel-dir="1" aria-label="Next" class="w-12 h-12 rounded-full border flex items-center justify-center transition-all shadow-sm <?php echo $dark ? 'border-white/40 text-white hover:bg-white hover:text-teal hover:border-white' : 'border-slate-200 text-slate-400 hover:bg-teal hover:text-white hover:border-teal'; ?>"<i data-lucide="chevron-right"></i></button>
         </div>
     </div>
 

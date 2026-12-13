@@ -224,49 +224,7 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
 
     <div class="h-40 md:h-20"></div>
 
-    <!-- LA CASA: cuenta la historia antes de llegar a los botones de reserva -->
-    <section id="the-house" data-track-view="ver_la_casa" class="py-16 px-6 max-w-7xl mx-auto w-full">
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-            <div>
-                <span class="text-teal font-bold tracking-widest uppercase text-sm mb-4 block">The house</span>
-                <h2 class="text-3xl md:text-5xl font-serif leading-tight mb-6">A heritage house, two minutes from Plaza Independencia</h2>
-                <p class="text-slate-600 leading-relaxed mb-4">
-                    Hostel Plaza lives in a traditional house from the early 20th century, in Mendoza's Ciudad Nueva, rebuilt after the 1861 earthquake.
-                    High ceilings, thick walls and an inner courtyard, the way aristocratic Mendoza homes were built.
-                </p>
-                <p class="text-slate-600 leading-relaxed mb-8">
-                    We kept the original floor tiles and woodwork. Look for them in the common areas: small details left behind for the history buffs staying with us.
-                </p>
-                <a href="history" onclick="gtag('event','casa_click',{location:'home_the_house',transport_type:'beacon'})"
-                   class="inline-flex items-center gap-2 py-4 px-8 bg-teal text-white rounded-2xl font-bold transition-all shadow-sm border-2 border-teal hover:bg-teal-hover">
-                    Read the story of the house <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                </a>
-            </div>
-            <div class="grid grid-cols-2 gap-4">
-                <?php
-                $homeAmenities = [
-                    ['coffee',   'Free breakfast included'],
-                    ['wifi',     'Free fiber-optic Wi-Fi'],
-                    ['utensils', 'Fully equipped shared kitchen'],
-                    ['flame',    'Courtyard with parrilla (BBQ)'],
-                    ['sofa',     'Shared lounge and TV room'],
-                    ['luggage',  'Free luggage storage after check-out'],
-                    ['languages','Staff speaks Spanish, English and Portuguese'],
-                    ['calendar-heart', 'Communal dinners, wine tastings and tours'],
-                ];
-                foreach ($homeAmenities as [$icon, $label]): ?>
-                <div class="flex items-start gap-3 bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
-                    <div class="w-9 h-9 rounded-xl bg-teal/10 flex items-center justify-center shrink-0">
-                        <i data-lucide="<?php echo $icon; ?>" class="w-5 h-5 text-teal"></i>
-                    </div>
-                    <p class="text-sm font-medium text-slate-700 leading-snug pt-1.5"><?php echo htmlspecialchars($label); ?></p>
-                </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    </section>
-
-    <section id="rooms"class="py-16 px-6 max-w-7xl mx-auto w-full bg-slate-50">
+    <section id="rooms" class="py-16 px-6 bg-slate-50"><div class="max-w-7xl mx-auto w-full">
         <?php hp_carrousel([
             'id'      => 'rooms',
             'eyebrow' => 'Rest & Recharge',
@@ -316,62 +274,17 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
                 View all rooms &amp; prices <i data-lucide="arrow-right" class="w-4 h-4"></i>
             </a>
         </div>
-    </section>
-
-    <!-- POR QUÉ RESERVAR DIRECTO + bot y persona -->
-    <section id="book-direct" data-track-view="ver_beneficios_directo" class="py-16 px-6 bg-teal text-white">
-        <div class="max-w-7xl mx-auto">
-            <div class="max-w-3xl mb-12">
-                <span class="text-teal-200 font-bold tracking-widest uppercase text-sm mb-4 block">Book direct</span>
-                <h2 class="text-3xl md:text-5xl font-serif leading-tight mb-4">Why book directly with us</h2>
-                <p class="text-white/80 text-lg">Same house, same rooms, and you deal with the people who will welcome you.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <?php
-                $directReasons = [
-                    ['wallet',          'Pay at check-in',        'No payment required upfront. You can also pay a deposit online if you prefer.'],
-                    ['calendar-check',  'Flexible cancellation',  'Choose the flexible rate and cancel free of charge up to 48 hours before check-in.'],
-                    ['message-circle',  'A real person, in your language', 'Our team speaks Spanish, English and Portuguese and answers by WhatsApp.'],
-                    ['map',             'Local tips and tours',   'We arrange wine tours, paragliding and rafting, and tell you what to do in Mendoza.'],
-                ];
-                foreach ($directReasons as [$icon, $ttl, $txt]): ?>
-                <div class="bg-white/10 border border-white/15 rounded-3xl p-6">
-                    <i data-lucide="<?php echo $icon; ?>" class="w-7 h-7 text-teal-200 mb-4"></i>
-                    <h3 class="font-bold text-lg mb-2"><?php echo htmlspecialchars($ttl); ?></h3>
-                    <p class="text-white/80 text-sm leading-relaxed"><?php echo htmlspecialchars($txt); ?></p>
-                </div>
-                <?php endforeach; ?>
-            </div>
-
-            <div class="mt-12 grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div class="bg-white text-slate-900 rounded-3xl p-8">
-                    <h3 class="font-serif font-bold text-2xl mb-2">Ready to book?</h3>
-                    <p class="text-slate-500 mb-6">Check live availability and prices for your dates.</p>
-                    <a href="book" onclick="gtag('event','click_reservar',{location:'home_book_direct',transport_type:'beacon'})"
-                       class="inline-block py-4 px-8 bg-teal text-white rounded-2xl font-bold transition-all shadow-sm hover:bg-teal-hover">Check availability</a>
-                </div>
-                <div class="bg-white text-slate-900 rounded-3xl p-8">
-                    <h3 class="font-serif font-bold text-2xl mb-2">Two ways to get an answer</h3>
-                    <p class="text-slate-500 mb-4 leading-relaxed">
-                        Our WhatsApp assistant replies right away about prices, rooms, parking and location.
-                        For reservations and special requests, a person from our team takes over.
-                    </p>
-                    <a href="https://api.whatsapp.com/send/?phone=5492612592729" onclick="gtag('event','whatsapp_click',{location:'home_book_direct'})"
-                       class="inline-flex items-center gap-2 py-3 px-6 border-2 border-teal text-teal rounded-2xl font-bold transition-all hover:bg-slate-50">
-                        <i data-lucide="message-circle" class="w-4 h-4"></i> Chat on WhatsApp
-                    </a>
-                </div>
-            </div>
-        </div>
+    </div>
     </section>
 
     <?php if ($areas): ?>
-    <section id="areas" class="bg-white border-y border-slate-100">
+    <section id="areas" class="bg-teal">
         <div class="py-16 px-6 max-w-7xl mx-auto w-full">
             <?php hp_carrousel([
                 'id'      => 'areas',
                 'eyebrow' => 'Common Areas',
                 'title'   => 'Take a look inside our house',
+                'dark'    => true,
                 'items'   => $areas,
                 'card'    => function ($area) { ?>
                 <div class="<?php echo HP_CARROUSEL_SLIDE; ?> group bg-white rounded-[2rem] overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 border border-slate-100 flex flex-col relative">
@@ -398,7 +311,7 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
     </section>
     <?php endif; ?>
 
-    <section id="plaza-events" class="py-16 px-6 max-w-7xl mx-auto w-full relative">
+    <section id="plaza-events" class="py-16 px-6 bg-slate-50"><div class="max-w-7xl mx-auto w-full relative">
         <?php hp_carrousel([
             'id'       => 'events',
             'eyebrow'  => "What's Happening",
@@ -437,47 +350,48 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
                 </div>
             <?php },
         ]); ?>
+    </div>
     </section>
 
-    <section id="location" class="py-16 px-6 bg-slate-50">
+    <section id="location" class="py-16 px-6 bg-teal">
         <div class="max-w-7xl mx-auto">
             <div class="text-left mb-12">
-                <span class="text-teal font-bold tracking-widest uppercase text-sm mb-4 block">How to find us</span>
-                <h2 class="text-4xl md:text-5xl font-serif">Our Location</h2>
+                <span class="text-teal-200 font-bold tracking-widest uppercase text-sm mb-4 block">How to find us</span>
+                <h2 class="text-4xl md:text-5xl font-serif text-white">Our Location</h2>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
 
                 <div class="flex flex-col justify-center gap-8">
                     <div class="flex items-start gap-4">
-                        <div class="w-10 h-10 rounded-xl bg-teal/10 flex items-center justify-center shrink-0 mt-0.5">
-                            <i data-lucide="map-pin" class="w-5 h-5 text-teal"></i>
+                        <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
+                            <i data-lucide="map-pin" class="w-5 h-5 text-teal-200"></i>
                         </div>
                         <div>
-                            <p class="font-bold text-slate-900 mb-1">Address</p>
-                            <p class="text-slate-500 leading-relaxed">Av. Bartolomé Mitre 1237<br>Capital, Mendoza, Argentina</p>
+                            <p class="font-bold text-white mb-1">Address</p>
+                            <p class="text-white/70 leading-relaxed">Av. Bartolomé Mitre 1237<br>Capital, Mendoza, Argentina</p>
                         </div>
                     </div>
                     <div class="flex items-start gap-4">
-                        <div class="w-10 h-10 rounded-xl bg-teal/10 flex items-center justify-center shrink-0 mt-0.5">
-                            <i data-lucide="phone" class="w-5 h-5 text-teal"></i>
+                        <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
+                            <i data-lucide="phone" class="w-5 h-5 text-teal-200"></i>
                         </div>
                         <div>
-                            <p class="font-bold text-slate-900 mb-1">WhatsApp</p>
-                            <a href="https://api.whatsapp.com/send/?phone=5492612592729" onclick="gtag('event','whatsapp_click',{location:'home_contact'})" class="text-slate-500 hover:text-teal transition-colors">+54 9 2612 59-2729</a>
+                            <p class="font-bold text-white mb-1">WhatsApp</p>
+                            <a href="https://api.whatsapp.com/send/?phone=5492612592729" onclick="gtag('event','whatsapp_click',{location:'home_contact'})" class="text-white/70 hover:text-white transition-colors">+54 9 2612 59-2729</a>
                         </div>
                     </div>
                     <div class="flex items-start gap-4">
-                        <div class="w-10 h-10 rounded-xl bg-teal/10 flex items-center justify-center shrink-0 mt-0.5">
-                            <i data-lucide="mail" class="w-5 h-5 text-teal"></i>
+                        <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
+                            <i data-lucide="mail" class="w-5 h-5 text-teal-200"></i>
                         </div>
                         <div>
-                            <p class="font-bold text-slate-900 mb-1">Email</p>
-                            <a href="mailto:reservas@hostelplaza.com.ar" class="text-slate-500 hover:text-teal transition-colors">reservas@hostelplaza.com.ar</a>
+                            <p class="font-bold text-white mb-1">Email</p>
+                            <a href="mailto:reservas@hostelplaza.com.ar" class="text-white/70 hover:text-white transition-colors">reservas@hostelplaza.com.ar</a>
                         </div>
                     </div>
                     <a href="https://www.google.com/maps/dir/?api=1&destination=-32.8882652,-68.8438826"
                        target="_blank"
-                       class="inline-flex items-center justify-center gap-2 py-4 px-6 bg-teal text-white rounded-2xl font-bold transition-all shadow-sm border-2 border-teal hover:bg-teal-hover w-fit">
+                       class="inline-flex items-center justify-center gap-2 py-4 px-6 bg-white text-teal rounded-2xl font-bold transition-all shadow-sm border-2 border-white hover:bg-slate-100 w-fit">
                         <i data-lucide="navigation" class="w-4 h-4"></i> Get Directions
                     </a>
                 </div>
@@ -499,17 +413,17 @@ $areas = hp_load_areas(__DIR__ . '/areas.json');
         </div>
     </section>
 
-    <section class="relative bg-booking py-24 overflow-hidden">
-        <div class="absolute inset-0 z-0 opacity-20">
+    <section class="relative bg-slate-50 py-24 overflow-hidden">
+        <div class="absolute inset-0 z-0 opacity-10">
             <img src="https://cf.bstatic.com/xdata/images/hotel/max1024x768/1337158401.jpg?k=b28097b21b7c0273&o=" alt="Hostel Plaza" class="w-full h-full object-cover" loading="lazy" decoding="async">
         </div>
         <div class="max-w-7xl mx-auto px-6 relative z-10">
             <div class="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
                 <div>
-                    <span class="text-blue-200 font-bold tracking-widest uppercase text-sm mb-4 flex items-center gap-2">
-                        <div class="w-6 h-6 bg-white text-booking rounded flex items-center justify-center font-black text-xs">B.</div> Verified Guest Reviews
+                    <span class="text-booking font-bold tracking-widest uppercase text-sm mb-4 flex items-center gap-2">
+                        <div class="w-6 h-6 bg-booking text-white rounded flex items-center justify-center font-black text-xs">B.</div> Verified Guest Reviews
                     </span>
-                    <h2 class="text-4xl md:text-5xl leading-tight font-serif text-white">See what our guests say.</h2>
+                    <h2 class="text-4xl md:text-5xl leading-tight font-serif text-slate-900">See what our guests say.</h2>
                 </div>
                 <div class="flex items-center gap-4 bg-white px-6 py-4 rounded-2xl shadow-xl">
                     <div class="bg-booking text-white font-bold text-2xl px-3 py-2 rounded-t-xl rounded-br-xl rounded-bl-sm">9.0</div>
