@@ -62,6 +62,34 @@ function hp_is_bare_greeting(string $text): bool
     );
 }
 
+/* ---------- Helper: huésped reside en Mendoza? ---------- */
+
+/**
+ * Detecta si el número E.164 (sin "+") corresponde a un celular de Mendoza
+ * (`+54 9 261 XXXX XXX` → persistido como 549261...) Y no está en la allowlist
+ * del config (admin + números de prueba).
+ *
+ * Por política del hostel NO aceptamos reservas de residentes de Mendoza / Gran
+ * Mendoza (ver terms.json sección "General Conditions"). El bot bloquea las
+ * tools de reserva para estos números y deriva al admin.
+ *
+ * La allowlist (`admin.mendoza_allowlist` en config.php) exceptúa el admin y
+ * los teléfonos de testing para que puedan igual usar el flujo completo.
+ */
+function hp_is_mendoza_resident(string $phone): bool
+{
+    $p = preg_replace('/[^0-9]/', '', $phone);
+    if (!str_starts_with((string)$p, '549261')) return false;
+
+    $cfg = hp_cfg();
+    $allowlist = $cfg['admin']['mendoza_allowlist'] ?? [];
+    foreach ($allowlist as $allowed) {
+        if (preg_replace('/[^0-9]/', '', (string)$allowed) === $p) return false;
+    }
+    return true;
+}
+
+
 /* ---------- Helper país por prefijo telefónico ---------- */
 
 /**
@@ -611,6 +639,14 @@ function hp_run_tool(string $name, array $input, string $phone): array
         $checkOut    = hp_normalize_date($input['check_out'] ?? '');
         $guestsCount = max(1, (int)($input['guests_count'] ?? 1));
 
+        // Guardrail: residentes de Mendoza NO pueden reservar (política del hostel).
+        if (hp_is_mendoza_resident($phone)) {
+            return [
+                'error'       => 'mendoza_resident',
+                'instruction' => 'El huésped escribe desde un número de Mendoza (+549261) y no está en la allowlist. Por política del hostel NO se aceptan reservas de residentes de Mendoza / Gran Mendoza. NO generes el link. Respondé con cordialidad explicando la política y sugiriendo que escriba al staff (+54 9 2615 37-2767, en horario 8-22 Arg) si hay una excepción (visita con familiar, etc.). Esta regla es NO negociable.',
+            ];
+        }
+
         // Guardrail: grupos (≥5) no van por el link; se derivan al admin a mano.
         if ($guestsCount >= 5) {
             return [
@@ -754,6 +790,16 @@ function hp_run_tool(string $name, array $input, string $phone): array
     }
 
     if ($name === 'create_bananadesk_reservation') {
+        // Guardrail final: residentes de Mendoza NO (política non-negociable).
+        if (hp_is_mendoza_resident($phone)) {
+            hp_log("create_bananadesk_reservation BLOCKED: huésped de Mendoza no allowlisted ({$phone})");
+            return [
+                'ok'          => false,
+                'error'       => 'mendoza_resident',
+                'instruction' => 'Por política del hostel no aceptamos reservas de residentes de Mendoza. NO se creó ninguna reserva. Avisá al huésped y derivalo al staff (+54 9 2615 37-2767) si cree que hay una excepción.',
+            ];
+        }
+
         $slots = hp_get_slots($phone);
         $gd    = $slots['guest_data'] ?? [];
 
@@ -946,6 +992,14 @@ function hp_run_tool(string $name, array $input, string $phone): array
     }
 
     if ($name === 'list_available_rooms') {
+        // Guardrail: residentes de Mendoza NO reciben disponibilidad.
+        if (hp_is_mendoza_resident($phone)) {
+            return [
+                'error'       => 'mendoza_resident',
+                'instruction' => 'El huésped escribe desde un número de Mendoza (+549261) y no está en la allowlist. Por política del hostel NO se aceptan reservas de residentes. NO listes habitaciones. Derivá con cordialidad al staff (+54 9 2615 37-2767) para evaluar excepciones.',
+            ];
+        }
+
         $slots = hp_get_slots($phone);
         $ci = hp_normalize_date($input['check_in']  ?? '') ?: ($slots['check_in']  ?? null);
         $co = hp_normalize_date($input['check_out'] ?? '') ?: ($slots['check_out'] ?? null);
@@ -1466,6 +1520,26 @@ misma respuesta:
 3. Recomendale pasar por nuestra cafetería mientras espera (Café Secreto Gato Negro):
    "Mientras esperás podés tomar un café o desayunar en nuestra cafetería
    @cafesecreto.gatonegro — https://www.instagram.com/cafesecreto.gatonegro/ ☕".
+
+RESIDENTES DE MENDOZA (REGLA NON-NEGOCIABLE):
+Hostel Plaza NO acepta reservas de personas que viven en Mendoza / Gran Mendoza.
+Indicador: el huésped escribe desde un número `+54 9 261 ...` (en el prefijo del
+sender aparece `549261`). Si identificás eso:
+
+- NO llames a `list_available_rooms`, `generate_booking_link` ni
+  `create_bananadesk_reservation` (igualmente están bloqueados por guardrail y
+  devuelven `error: mendoza_resident`).
+- Respondé con cordialidad explicando la política y sugerí que escriba al staff
+  (+54 9 2615 37-2767, horario 8-22 Arg) si cree que es un caso excepcional
+  (ej. visita familiar, se quedó sin hogar temporalmente).
+- NO asumas la intención del huésped — a veces escriben buscando info de tours,
+  cafetería, etc. Solo bloqueá la reserva, no el resto de la conversación.
+
+Ejemplo de respuesta cordial:
+   "¡Hola! Por política del hostel no podemos tomar reservas de residentes de
+   Mendoza. Si querés chequear una excepción, escribile al staff al
+   +54 9 2615 37-2767 (horario 8-22 hs). Para cualquier otra consulta, te
+   ayudo con todo gusto 😊"
 
 RESERVAS DE GRUPO (REGLA CRÍTICA):
 Un **grupo** es cualquier consulta de **5 o más personas**. 4 personas NO es grupo

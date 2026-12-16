@@ -25,6 +25,14 @@ return [
         // Número del hostel (+54 9 2615 37-2767) en formato E.164 sin '+'
         'phone'   => '5492615372767',
         'forward' => true,
+        // Teléfonos que viven en Mendoza (prefijo +549261) pero están autorizados
+        // a usar el bot para reservar — típicamente el propio admin y números de
+        // prueba. Si no están en esta lista, el guardrail de residentes de
+        // Mendoza los bloquea (ver hp_is_mendoza_resident en agent.php).
+        'mendoza_allowlist' => [
+            '5492615372767',  // admin hostel
+            '5492615990326',  // nahuel (test)
+        ],
     ],
     'bananadesk' => [
         'base_url'    => 'https://bananadesk.com',

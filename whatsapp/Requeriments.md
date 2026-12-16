@@ -280,6 +280,26 @@ tool. Reglas:
 - Si piden el "total de la reserva" calculado, derivar al link.
 - Si no tiene datos, derivar al link o al admin (en horario).
 
+### 7.8bis Residentes de Mendoza (política non-negociable)
+
+Hostel Plaza NO acepta reservas de personas que viven en Mendoza / Gran Mendoza
+(ver `terms.json` → General Conditions). Detección: el bot mira el prefijo del
+sender; si es `+54 9 261 ...` (en E.164: `549261...`), asume residente de Mendoza.
+
+Guardrail en 3 tools:
+- `generate_booking_link` → devuelve `error: mendoza_resident`.
+- `list_available_rooms` → idem.
+- `create_bananadesk_reservation` → idem (última capa, bloquea aunque Claude
+  ignore las otras).
+
+Regla en el system prompt: respuesta cordial explicando la política, derivar al
+staff (+54 9 2615 37-2767 en horario) por si hay excepción. El resto de la
+conversación (info, tours, etc.) sigue disponible normalmente — solo se bloquea
+la reserva.
+
+Falsos positivos posibles: turista con SIM de Mendoza. Edge case raro; se
+resuelve por derivación manual al staff.
+
 ### 7.9 Grupos (5 o más personas)
 
 - Detección: huésped dice ≥5, o no sabe cuántos son y lo mantiene tras

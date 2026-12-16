@@ -31,8 +31,10 @@
             "title": "General Conditions",
             "icon": "document",
             "items": [
-                "Bookings longer than 7 days are subject to review. We only accept bookings from guests who do not reside in the Greater Mendoza area.",
-                "Cancellations within the stated deadlines incur no penalty."
+                "Bookings longer than 7 days are subject to review.",
+                "Cancellations within the stated deadlines incur no penalty.",
+                "Hostel Plaza does NOT accept bookings from guests who live in Mendoza or the Greater Mendoza area. This is a non-negotiable policy — any such booking will be cancelled at check-in without refund.",
+                "Guests must present a valid passport or national ID at check-in."
             ]
         },
         {

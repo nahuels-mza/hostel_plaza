@@ -33,6 +33,12 @@ return [
         'phone'    => '5492615372767',
         // true => recibís un WhatsApp con cada consulta entrante
         'forward'  => true,
+        // Teléfonos con prefijo +549261 (Mendoza) autorizados a reservar.
+        // Por política, los residentes de Mendoza no pueden reservar; esta lista
+        // es la excepción (admin, testing). Ver hp_is_mendoza_resident en agent.php.
+        'mendoza_allowlist' => [
+            '5492615372767',  // admin
+        ],
     ],
 
     // --- BananaDesk (motor de reservas, fuente de disponibilidad real) ---
