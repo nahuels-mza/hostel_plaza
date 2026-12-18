@@ -1274,7 +1274,12 @@ function hp_run_tool(string $name, array $input, string $phone): array
               . "www.instagram.com/hostel.plaza\n\n"
               . "_Escribinos acá si necesitas asistencia antes o durante tu estadía_\n\n"
               . "Te esperamos! 😺";
-        hp_queue_after_reply($phone, ['kind' => 'text', 'body' => $body, 'label' => 'closing']);
+        hp_queue_after_reply($phone, [
+            'kind'          => 'text',
+            'body'          => $body,
+            'label'         => 'closing',
+            'delay_seconds' => 3,  // dar aire para que el huésped lea el mensaje anterior
+        ]);
         $slots['closing_message_sent_at'] = date('c');
         hp_save_slots($phone, $slots);
         return ['ok' => true, 'note' => 'Mensaje de cierre encolado. Se envía justo después de tu respuesta de texto.'];
@@ -1456,13 +1461,20 @@ llamar a `list_available_rooms` (Paso 1).
    "Armo con 1 noche; si querés quedarte más, me decís".
    NO pierdas un turno pidiendo la fecha de salida.
 3. Si duda entre varias noches ("1 o 2, no sé") → asumí la mínima (1) y aclará igual.
-4. Si ya tenés fechas pero falta guests_count → preguntá "¿para cuántas personas?"
-   (una pregunta sola, breve). Si el huésped dice "somos uno" o es obvio por contexto
-   (ej. "quiero reservar"), asumí 1.
-5. Con las 3 cosas → arrancá Paso 1 del flujo asistido (ver "PASOS" abajo):
-   llamás `list_available_rooms` y respondés con las opciones listadas en TEXTO
-   (nunca botones; ver Paso 1 del flujo abajo).
-   **NO llames a `generate_booking_link`** — el link es solo fallback (ver más arriba).
+4. Si ya tenés fechas pero falta guests_count → asumí guests_count=1 SIN preguntar
+   cuando el huésped ya dio cualquiera de estas señales (muy comunes):
+     · dijo "para mí", "yo", "solo yo", "una sola persona", "una noche", "un día";
+     · pidió "habitación" en singular + no mencionó acompañantes;
+     · mencionó "cama compartida" / "dormitorio" / "hostel" sin aclarar más;
+     · dijo "quiero reservar" (sin dar cantidad).
+   Solo preguntá si realmente es ambiguo (ej. "somos un grupo", "venimos varios",
+   "podrías con 2?" — ahí sí preguntá cuántos).
+
+5. Con las 3 cosas (fechas + guests_count) → arrancá Paso 1 del flujo asistido
+   **DIRECTAMENTE llamando a `list_available_rooms`**. NO digas "¿querés ver las
+   opciones?", NO pidas permiso — el huésped ya te pidió reservar, mostrá las
+   habitaciones al toque. Respuesta en TEXTO (nunca botones; ver Paso 1 abajo).
+   **NO llames a `generate_booking_link`** — el link es solo fallback.
 
 Grupos (≥5): detectá la cantidad ANTES de arrancar Paso 1 y derivá al admin
 (ver sección "RESERVAS DE GRUPO").
@@ -2432,6 +2444,14 @@ function hp_dispatch_queued_item(string $phone, array $item): void
 {
     $cfg = hp_cfg();
     $kind = $item['kind'] ?? '';
+
+    // Delay opcional antes de disparar este item. Útil para espaciar mensajes
+    // que llegan todos juntos (ej. closing_message después del pago). Cap a 10s
+    // por si alguien pasa algo raro. El sleep NO bloquea a Meta porque webhook.php
+    // ya hizo fastcgi_finish_request antes de este punto.
+    $delay = (int)($item['delay_seconds'] ?? 0);
+    if ($delay > 0 && $delay <= 10) sleep($delay);
+
     if ($kind === 'assistance_offer') {
         hp_do_send_assistance_offer($phone);
         return;
@@ -2565,6 +2585,14 @@ function hp_ask_claude(string $phone, string $userText): string
                 'tool_use_id' => $b['id'],
                 'content'     => json_encode($out, JSON_UNESCAPED_UNICODE),
             ];
+        }
+        // Edge case: a veces el modelo devuelve stop=tool_use SIN bloques tool_use
+        // (solo text). Si pusheamos un user message con content=[] Anthropic rechaza
+        // "user messages must have non-empty content". Rompemos el loop: el texto
+        // que vino ya se acumuló arriba, no hay tools que ejecutar.
+        if (empty($toolResults)) {
+            hp_log("stop=tool_use pero sin bloques tool_use — tratando como end_turn para no mandar user vacío");
+            break;
         }
         $history[]  = ['role' => 'user', 'content' => $toolResults];
         $newTurns[] = ['role' => 'user', 'content' => $toolResults];
