@@ -1,8 +1,11 @@
 <?php
 /**
  * Mail de confirmación de reserva — un solo template para todos los huéspedes
- * (ya no se distingue por nacionalidad). Sin datos de pago ni transferencia:
- * se paga directamente en el check-in.
+ * (ya no se distingue por nacionalidad). Sin datos de pago ni transferencia
+ * para la mayoría: se paga directamente en el check-in. Excepción: huéspedes
+ * con teléfono argentino (+54 9...) reciben además el bloque de depósito del
+ * 50% por transferencia (ver $deposit / hp_deposit_transfer_info() en
+ * phone_rules.php), igual que en el bot de WhatsApp.
  *
  * Idioma: se toma el idioma que el huésped ya eligió en el selector del sitio
  * (cookie `hp_lang`, seteada por componentes/header.php) — no la nacionalidad del huésped.
@@ -44,10 +47,12 @@ function hp_detect_lang(): string
  * @param string $roomName Booked room name
  * @param float  $totalARS Total price in ARS (mismo monto que ve el huésped en el wizard)
  * @param int    $nights   Number of nights
- * @param string $lang     'es' | 'en'
+ * @param string     $lang    'es' | 'en'
+ * @param array|null $deposit Si no es null: ['alias','titular','cvu','amount'] — agrega el
+ *                            bloque de depósito del 50% (huéspedes con teléfono argentino).
  * @return array [subject, body, altBody]
  */
-function hp_mail_booking(array $b, string $roomName, float $totalARS, int $nights, string $lang = 'en'): array
+function hp_mail_booking(array $b, string $roomName, float $totalARS, int $nights, string $lang = 'en', ?array $deposit = null): array
 {
     $nights = max(1, $nights);
     $fTotal = 'AR$ ' . number_format($totalARS, 0, ',', '.');
@@ -75,6 +80,14 @@ function hp_mail_booking(array $b, string $roomName, float $totalARS, int $night
         'notes'     => 'Notas',
         'closing'   => '¡Nos vemos pronto!',
         'team'      => 'El equipo de Hostel Plaza',
+        'depositTitle'    => 'Depósito del 50% requerido',
+        'depositIntro'    => 'Para confirmar tu reserva necesitamos que transfieras el 50% del total:',
+        'depositAmount'   => 'A transferir ahora',
+        'depositTransfer' => 'Transferir a',
+        'depositAlias'    => 'Alias',
+        'depositHolder'   => 'Titular',
+        'depositCvu'      => 'CVU',
+        'depositFollowup' => 'Una vez hecha la transferencia, respondé por WhatsApp con el comprobante para que confirmemos tu reserva.',
     ] : [
         'headerAlt' => 'BOOKING RECEIVED - Hostel Plaza Mendoza',
         'subject'   => 'Booking Received - Hostel Plaza Mendoza',
@@ -97,9 +110,42 @@ function hp_mail_booking(array $b, string $roomName, float $totalARS, int $night
         'notes'     => 'Notes',
         'closing'   => 'See you soon!',
         'team'      => 'The Hostel Plaza Team',
+        'depositTitle'    => '50% deposit required',
+        'depositIntro'    => 'To confirm your reservation we need a 50% transfer of the total:',
+        'depositAmount'   => 'Transfer now',
+        'depositTransfer' => 'Transfer to',
+        'depositAlias'    => 'Alias',
+        'depositHolder'   => 'Account holder',
+        'depositCvu'      => 'CVU',
+        'depositFollowup' => 'Once you\'ve transferred it, reply on WhatsApp with the receipt so we can confirm your reservation.',
     ];
 
     $subject = $t['subject'];
+
+    $depositBlockHtml = '';
+    $depositBlockAlt  = '';
+    if ($deposit) {
+        $fDeposit = 'AR$ ' . number_format((float)$deposit['amount'], 0, ',', '.');
+        $depositBlockHtml = "
+        <div style='background:#fff4ed;border:1px solid #f0c9ae;border-radius:12px;padding:18px 20px;margin-bottom:28px;'>
+            <h3 style='color:#8f4426;margin:0 0 8px;font-size:16px;'>{$t['depositTitle']}</h3>
+            <p style='font-size:14px;margin:0 0 12px;'>{$t['depositIntro']}</p>
+            <p style='margin:0 0 14px;font-size:20px;font-weight:bold;color:#c2572f;'>{$t['depositAmount']}: {$fDeposit}</p>
+            <table style='width:100%;border-collapse:collapse;margin-bottom:10px;'>
+                <tr><td style='padding:6px 0;color:#8f4426;width:40%;'>{$t['depositTransfer']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['alias']}</td></tr>
+                <tr><td style='padding:6px 0;color:#8f4426;'>{$t['depositAlias']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['alias']}</td></tr>
+                <tr><td style='padding:6px 0;color:#8f4426;'>{$t['depositHolder']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['titular']}</td></tr>
+                <tr><td style='padding:6px 0;color:#8f4426;'>{$t['depositCvu']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;font-family:monospace;'>{$deposit['cvu']}</td></tr>
+            </table>
+            <p style='font-size:13px;color:#8f4426;margin:0;'>{$t['depositFollowup']}</p>
+        </div>";
+
+        $depositBlockAlt = "\n" . strtoupper($t['depositTitle']) . "\n"
+            . "{$t['depositAmount']}: {$fDeposit}\n"
+            . "{$t['depositTransfer']}: {$deposit['alias']} ({$deposit['titular']})\n"
+            . "{$t['depositCvu']}: {$deposit['cvu']}\n"
+            . "{$t['depositFollowup']}\n";
+    }
 
     $body = "
     <html><body style='font-family:Arial,sans-serif;color:#1e293b;line-height:1.6;max-width:600px;margin:0 auto;padding:20px;background:#fff;'>
@@ -122,6 +168,7 @@ function hp_mail_booking(array $b, string $roomName, float $totalARS, int $night
             <tr><td style='padding:10px;color:#64748b;font-weight:bold;'>{$t['total']}</td>                               <td style='padding:10px;font-weight:bold;text-align:right;color:#1c5457;font-size:18px;'>{$fTotal}</td></tr>
         </table>
 
+        {$depositBlockHtml}
         <p style='font-size:15px;margin-bottom:6px;'>{$t['questions']}</p>
         <p style='margin:0;'><a href='https://api.whatsapp.com/send/?phone=5492612592729' style='color:#1c5457;font-weight:bold;text-decoration:none;'>+54 9 2612 59-2729</a></p>
 
@@ -146,7 +193,8 @@ function hp_mail_booking(array $b, string $roomName, float $totalARS, int $night
         . "{$t['guests']}: {$b['guestsCount']}\n"
         . "{$t['checkin']}: {$b['checkIn']}\n"
         . "{$t['checkout']}: {$b['checkOut']}\n"
-        . "{$t['total']}: {$fTotal}\n\n"
+        . "{$t['total']}: {$fTotal}\n"
+        . $depositBlockAlt . "\n"
         . "WhatsApp: +54 9 2612 59-2729\n\n"
         . "Hostel Plaza Mendoza";
 

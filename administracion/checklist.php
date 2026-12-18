@@ -6,7 +6,7 @@ if (!isset($_SESSION['staff_logged_in']) && !isset($_SESSION['admin_logged_in'])
     // exit;
 }
 
-$tasksFile = 'tasks.json';
+$tasksFile = dirname(__DIR__) . '/tasks.json';
 if (!file_exists($tasksFile)) {
     file_put_contents($tasksFile, json_encode([], JSON_PRETTY_PRINT));
 }

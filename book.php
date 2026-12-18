@@ -24,11 +24,14 @@ $countries  = is_file(__DIR__ . '/countries.php') ? require __DIR__ . '/countrie
 
 // --- 1. POST handler (mantiene exactamente la lógica vieja) ---
 $bookingSuccess   = false;
+$bookingBlocked   = false;
 $newReservationId = '';
 $mailError        = '';
+$depositInfo      = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_booking'])) {
     require_once __DIR__ . '/logger.php';
+    require_once __DIR__ . '/phone_rules.php';
 
     $bookingsFile = 'bookings.json';
 
@@ -77,6 +80,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_booking'])) {
     $totalPriceARS = (float)($_POST['total_price_ars'] ?? ($newBooking['totalPrice'] * $exchangeRateARS));
     $formattedARS  = number_format($totalPriceARS, 0, ',', '.');
 
+    // Idioma del success/blocked screen — se resuelve siempre para no mostrarlo
+    // en inglés a un guest ES.
+    require_once __DIR__ . '/mail_booking.php';
+    $guestLang = hp_detect_lang();
+
+    // Huéspedes con teléfono argentino (+54 9...) deben transferir el 50% del
+    // total para confirmar — mismo criterio y datos que usa el bot de WhatsApp
+    // (whatsapp/agent.php). No aplica a reservas bloqueadas (ver abajo).
+    if (hp_is_argentina_phone($newBooking['phone'])) {
+        $depositInfo = hp_deposit_transfer_info();
+        $depositInfo['amount'] = round($totalPriceARS / 2);
+    }
+
+    // --- Política: no se toman reservas de residentes de Mendoza ---
+    // Mismo chequeo (prefijo +54 9 261 + allowlist) que whatsapp/agent.php::hp_is_mendoza_resident.
+    // Se bloquea ANTES de tocar bookings.json, mandar mail o pegarle a BananaDesk.
+    if (hp_is_mendoza_resident($newBooking['phone'])) {
+        $bookingBlocked = true;
+        $depositInfo    = null;
+
+        hp_write_log('mail',
+            "RESERVA BLOQUEADA (residente de Mendoza)\n" .
+            "Attempted id:  {$newReservationId}\n" .
+            "Guest:         {$newBooking['guestName']} <{$newBooking['email']}> | {$newBooking['phone']}\n" .
+            "Dates/Room:    {$newBooking['checkIn']} -> {$newBooking['checkOut']} | room {$newBooking['roomId']}\n" .
+            "Client:        " . hp_client_info() . "\n" .
+            "Acción:        no se creó reserva/mail/BananaDesk\n" .
+            str_repeat('=', 60)
+        );
+
+    } else {
+
     // --- Detección + bloqueo de doble-submit ---
     // Mismo email + fechas + habitación llegando de nuevo a los pocos segundos
     // ≈ doble-click en "Confirm Prebooking" u otro reintento del mismo submit
@@ -86,11 +121,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_booking'])) {
     $dupWindowSeconds = 30;
     $dupFingerprint = md5(strtolower(trim($newBooking['email'])) . '|' . $newBooking['checkIn'] . '|' . $newBooking['checkOut'] . '|' . $newBooking['roomId']);
     $dupCheck = hp_dedupe_check('mail', $dupFingerprint, ['booking' => $newReservationId, 'client' => hp_client_info()], $dupWindowSeconds);
-
-    // Idioma del success screen — se resuelve siempre (incluso si el submit
-    // se bloquea por duplicado) para no mostrarlo en inglés a un guest ES.
-    require_once __DIR__ . '/mail_booking.php';
-    $guestLang = hp_detect_lang();
 
     if ($dupCheck['duplicate']) {
         hp_write_log('mail',
@@ -126,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_booking'])) {
         // ya se resolvió más arriba, antes del chequeo de duplicado).
         require_once __DIR__ . '/send_mail.php';
         [$mailSubject, $mailBody, $mailAlt] = hp_mail_booking(
-            $newBooking, $bookedRoomName, $totalPriceARS, $mailNights, $guestLang
+            $newBooking, $bookedRoomName, $totalPriceARS, $mailNights, $guestLang, $depositInfo
         );
         $mailResult = hp_send_mail(
             $newBooking['email'], $newBooking['guestName'],
@@ -237,6 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_booking'])) {
 
         $bookingSuccess = true;
     }
+    }
 }
 
 // --- 2. URL params (and backward-compat with old ?room=NAME) ---
@@ -264,7 +295,9 @@ function valid_date($s) {
     return $d && $d->format('Y-m-d') === $s;
 }
 
-if ($bookingSuccess) {
+if ($bookingBlocked) {
+    $step = 'blocked';
+} elseif ($bookingSuccess) {
     $step = 'success';
 } elseif ($getRoomId !== '' && valid_date($getCheckIn) && valid_date($getCheckOut) && $getCheckIn < $getCheckOut) {
     $step = 3;
@@ -356,14 +389,16 @@ $seo = [
             <!-- ========== HEADER + STEP INDICATOR ========== -->
             <div class="text-center mb-10">
                 <h1 id="hero_title" class="text-4xl md:text-5xl font-bold text-slate-900 mb-3">
-                    <?php if ($step === 'success'): ?><span class="notranslate"><?php echo ($guestLang ?? 'en') === 'es' ? '¡Solicitud Recibida!' : 'Request Received!'; ?></span>
+                    <?php if ($step === 'blocked'): ?><span class="notranslate"><?php echo ($guestLang ?? 'en') === 'es' ? 'No podemos tomar esta reserva' : "We can't take this booking"; ?></span>
+                    <?php elseif ($step === 'success'): ?><span class="notranslate"><?php echo ($guestLang ?? 'en') === 'es' ? '¡Solicitud Recibida!' : 'Request Received!'; ?></span>
                     <?php elseif ($step === 1):   ?>When are you coming?
                     <?php elseif ($step === 2):   ?>Choose Your Room
                     <?php else:                   ?>Last Step — Your Details
                     <?php endif; ?>
                 </h1>
                 <p id="hero_sub" class="text-slate-500 text-lg">
-                    <?php if ($step === 'success'): ?><span class="notranslate"><?php echo ($guestLang ?? 'en') === 'es' ? 'Revisá los detalles de tu solicitud a continuación.' : 'Check the details of your request below.'; ?></span>
+                    <?php if ($step === 'blocked'): ?><span class="notranslate"><?php echo ($guestLang ?? 'en') === 'es' ? 'Revisá el detalle a continuación.' : 'Check the details below.'; ?></span>
+                    <?php elseif ($step === 'success'): ?><span class="notranslate"><?php echo ($guestLang ?? 'en') === 'es' ? 'Revisá los detalles de tu solicitud a continuación.' : 'Check the details of your request below.'; ?></span>
                     <?php elseif ($step === 1):   ?>Pick your check-in &amp; check-out dates to see live availability.
                     <?php elseif ($step === 2):   ?>Change dates or guests any time — the list below updates.
                     <?php else:                   ?>You're booking <strong class="text-teal"><?php echo htmlspecialchars($selectedRoom['name'] ?? ''); ?></strong>.
@@ -371,7 +406,7 @@ $seo = [
                 </p>
             </div>
 
-            <?php if ($step !== 'success'): ?>
+            <?php if ($step !== 'success' && $step !== 'blocked'): ?>
             <!-- step indicator -->
             <div class="flex items-center justify-center gap-3 mb-12 max-w-md mx-auto">
                 <?php
@@ -696,6 +731,42 @@ $seo = [
                         <?php echo htmlspecialchars($newReservationId); ?>
                     </div>
 
+                    <?php if ($depositInfo): ?>
+                        <?php
+                        $isEs = ($guestLang ?? 'en') === 'es';
+                        $depositCopy = $isEs ? [
+                            'title'    => 'Depósito del 50% requerido',
+                            'intro'    => 'Para confirmar tu reserva necesitamos que transfieras el 50% del total.',
+                            'amount'   => 'A transferir ahora',
+                            'transfer' => 'Transferir a',
+                            'alias'    => 'Alias',
+                            'holder'   => 'Titular',
+                            'cvu'      => 'CVU',
+                            'followup' => 'Una vez transferido, respondé por WhatsApp con el comprobante para que confirmemos tu reserva.',
+                        ] : [
+                            'title'    => '50% deposit required',
+                            'intro'    => 'To confirm your reservation, we need a 50% transfer of the total.',
+                            'amount'   => 'Transfer now',
+                            'transfer' => 'Transfer to',
+                            'alias'    => 'Alias',
+                            'holder'   => 'Account holder',
+                            'cvu'      => 'CVU',
+                            'followup' => "Once you've transferred it, reply on WhatsApp with the receipt so we can confirm your reservation.",
+                        ];
+                        ?>
+                        <div class="bg-orange-50 border border-orange-200 rounded-2xl p-5 mb-6 text-left">
+                            <p class="text-sm font-bold text-orange-800 mb-1"><?php echo htmlspecialchars($depositCopy['title']); ?></p>
+                            <p class="text-xs text-orange-700 mb-3"><?php echo htmlspecialchars($depositCopy['intro']); ?></p>
+                            <p class="text-lg font-bold text-teal mb-3"><?php echo htmlspecialchars($depositCopy['amount']); ?>: AR$ <?php echo number_format($depositInfo['amount'], 0, ',', '.'); ?></p>
+                            <div class="bg-white border border-orange-100 rounded-xl p-3 text-xs space-y-1">
+                                <div class="flex justify-between"><span class="text-orange-700"><?php echo htmlspecialchars($depositCopy['transfer']); ?></span><strong><?php echo htmlspecialchars($depositInfo['alias']); ?></strong></div>
+                                <div class="flex justify-between"><span class="text-orange-700"><?php echo htmlspecialchars($depositCopy['holder']); ?></span><strong><?php echo htmlspecialchars($depositInfo['titular']); ?></strong></div>
+                                <div class="flex justify-between"><span class="text-orange-700"><?php echo htmlspecialchars($depositCopy['cvu']); ?></span><strong class="font-mono"><?php echo htmlspecialchars($depositInfo['cvu']); ?></strong></div>
+                            </div>
+                            <p class="text-xs text-orange-700 mt-3"><?php echo htmlspecialchars($depositCopy['followup']); ?></p>
+                        </div>
+                    <?php endif; ?>
+
                     <?php if ($mailError): ?>
                         <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 text-left">
                             <p class="text-sm font-bold text-amber-800 mb-1"><?php echo htmlspecialchars($successCopy['mailErr']); ?></p>
@@ -727,6 +798,40 @@ $seo = [
                         });
                     });
                 </script>
+            <?php endif; ?>
+
+            <!-- ============================ BLOCKED (Mendoza) ============================ -->
+            <?php if ($step === 'blocked'):
+                $isEs = ($guestLang ?? 'en') === 'es';
+                $blockedCopy = $isEs ? [
+                    'title'    => 'No podemos tomar esta reserva',
+                    'text'     => 'Hostel Plaza no reserva para huéspedes con residencia en Mendoza capital / Gran Mendoza.',
+                    'detail'   => 'Si creés que es un error, escribinos por WhatsApp y lo revisamos a mano.',
+                    'backHome' => 'Volver al inicio',
+                    'chat'     => 'Escribir por WhatsApp',
+                ] : [
+                    'title'    => "We can't take this booking",
+                    'text'     => 'Hostel Plaza does not take reservations from guests based in Mendoza city / Gran Mendoza.',
+                    'detail'   => "If you think this is a mistake, message us on WhatsApp and we'll review it by hand.",
+                    'backHome' => 'Back to home',
+                    'chat'     => 'Message us on WhatsApp',
+                ];
+            ?>
+                <div class="notranslate max-w-2xl mx-auto bg-white rounded-3xl shadow-sm border border-slate-200 p-10 text-center">
+                    <div class="w-16 h-16 mx-auto bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-6">
+                        <i data-lucide="x-circle" class="w-8 h-8"></i>
+                    </div>
+                    <h2 class="text-3xl font-bold text-slate-900 mb-3"><?php echo htmlspecialchars($blockedCopy['title']); ?></h2>
+                    <p class="text-slate-500 mb-4"><?php echo htmlspecialchars($blockedCopy['text']); ?></p>
+                    <p class="text-sm text-slate-400 mb-6"><?php echo htmlspecialchars($blockedCopy['detail']); ?></p>
+
+                    <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                        <a href="/" class="px-6 py-3 bg-slate-100 text-slate-700 rounded-xl font-bold hover:bg-slate-200 transition-all"><?php echo htmlspecialchars($blockedCopy['backHome']); ?></a>
+                        <a href="https://api.whatsapp.com/send/?phone=5492612592729" target="_blank" onclick="gtag('event','whatsapp_click',{location:'booking_blocked_mendoza'})" class="px-6 py-3 bg-teal text-white rounded-xl font-bold hover:bg-teal-hover transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="message-circle" class="w-4 h-4"></i> <?php echo htmlspecialchars($blockedCopy['chat']); ?>
+                        </a>
+                    </div>
+                </div>
             <?php endif; ?>
 
         </div>

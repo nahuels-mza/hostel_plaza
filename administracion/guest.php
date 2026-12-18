@@ -3,10 +3,10 @@ error_reporting(0);
 session_start();
 
 // --- 1. DATABASES ---
-$bookingsFile = 'bookings.json';
-$roomsFile = 'rooms.json';
-$messagesFile = 'messages.json';
-$configFile = 'config.json';
+$bookingsFile = dirname(__DIR__) . '/bookings.json';
+$roomsFile = dirname(__DIR__) . '/rooms.json';
+$messagesFile = dirname(__DIR__) . '/messages.json';
+$configFile = dirname(__DIR__) . '/config.json';
 
 $bookings = json_decode(@file_get_contents($bookingsFile), true) ?: [];
 $rooms = json_decode(@file_get_contents($roomsFile), true) ?: [];
@@ -149,7 +149,7 @@ if ($isLoggedIn) {
 </head>
 <body class="bg-[#f8fafc] font-sans text-slate-800 min-h-screen flex flex-col">
 
-    <?php $hasHero = false; include __DIR__ . '/componentes/header.php'; ?>
+    <?php $hasHero = false; include dirname(__DIR__) . '/componentes/header.php'; ?>
 
     <?php if (!$isLoggedIn): ?>
     <div class="flex-1 flex items-center justify-center p-6 pt-24">

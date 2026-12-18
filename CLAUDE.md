@@ -45,7 +45,9 @@ Language handling: the guest picks a language via a selector in `componentes/hea
 4. Confirmation email is built by `mail_booking.php` (`hp_mail_booking()`), a single template for all guests (no per-country variants anymore), and sent via the vendored `PHPMailer-master/`.
 
 ### Admin / staff panel
-`login.php` authenticates against **hardcoded credentials in the file itself** (not `users.json`/`staff.json` — those exist but aren't what `login.php` checks) and sets `$_SESSION['admin_logged_in']` or `$_SESSION['staff_logged_in']`. Session-gated pages: `admin.php` (full management), `staff.php` / `guest.php` / `checklist.php` (scoped views for staff), `extend.php`, `logout.php`.
+Lives in `administracion/` (`login.php`, `admin.php`, `staff.php`, `guest.php`, `checklist.php`, `extend.php`, `logout.php`), served at `/administracion/<file>` (`.htaccess` section "4c" strips `.php` the same way the root does). Being one level below the repo root, these files reference root-level assets (JSON data files, `dev_env.php`, `PHPMailer-master/`, `componentes/`) via `dirname(__DIR__)` rather than `__DIR__`.
+
+`administracion/login.php` follows the same pattern as `cafeteria/login.php` and `insights.php`: credentials (`admin_user`/`admin_pass`, `staff_user`/`staff_pass`) live in the secrets file (see `secrets.example.php`), not hardcoded in the file, and it renders the shared `componentes/login.php` screen. A successful login sets `$_SESSION['admin_logged_in']` or `$_SESSION['staff_logged_in']`. Session-gated pages: `admin.php` (full management), `staff.php` / `guest.php` / `checklist.php` (scoped views for staff), `extend.php`, `logout.php`.
 
 ### WhatsApp agent (`whatsapp/`)
 Self-contained subsystem, documented in depth in `whatsapp/README.md`. Answers guest questions over WhatsApp using **Claude (Anthropic)** as the language engine and **BananaDesk** as the live source of availability/pricing.

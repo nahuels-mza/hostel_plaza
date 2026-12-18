@@ -7,6 +7,13 @@
  *   /storagedir/secrets.php
  */
 return [
+    // Panel admin/staff (/administracion) — login propio en administracion/login.php,
+    // mismo patrón que cafetería e insights. Cambiar estos valores antes de usar en serio.
+    'admin_user' => '',
+    'admin_pass' => '',
+    'staff_user' => '',
+    'staff_pass' => '',
+
     // SMTP — usado por book.php y admin.php para enviar mails de reserva
     'smtp_password' => '',   // contraseña de confirmation@hostelplaza.com.ar en Ferozo
 

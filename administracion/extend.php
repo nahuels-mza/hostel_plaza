@@ -3,7 +3,7 @@ $successMsg = false;
 $exchangeRateARS = 1370; // Fallback rate only used if ARS price is left blank in admin
 
 // --- LOAD ROOMS DATABASE (SYNCED WITH ADMIN PANEL) ---
-$roomsFile = 'rooms.json';
+$roomsFile = dirname(__DIR__) . '/rooms.json';
 $rooms = [];
 if (file_exists($roomsFile)) {
     $rooms = json_decode(file_get_contents($roomsFile), true) ?: [];
@@ -16,7 +16,7 @@ foreach ($rooms as &$room) {
 }
 unset($room);
 
-$bookingsFile = 'bookings.json';
+$bookingsFile = dirname(__DIR__) . '/bookings.json';
 
 // Handle the form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['extend_stay'])) {
@@ -114,7 +114,7 @@ if (file_exists($bookingsFile)) {
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <?php include __DIR__ . "/_flatpickr_i18n.php"; ?>
+    <?php include dirname(__DIR__) . "/_flatpickr_i18n.php"; ?>
 
     <script>
         tailwind.config = {
@@ -144,7 +144,7 @@ if (file_exists($bookingsFile)) {
 </head>
 <body class="bg-slate-50 font-sans text-slate-900 min-h-screen flex flex-col antialiased overflow-x-hidden">
 
-    <?php $hasHero = true; include __DIR__ . '/componentes/header.php'; ?>
+    <?php $hasHero = true; include dirname(__DIR__) . '/componentes/header.php'; ?>
 
     <div class="w-full pt-40 pb-16 bg-slate-900 border-b border-white/10">
         <div class="max-w-3xl mx-auto px-6 text-center">
@@ -243,8 +243,8 @@ if (file_exists($bookingsFile)) {
     </main>
 
     <?php
-    if(file_exists(__DIR__ . '/componentes/footer.php')) {
-        include __DIR__ . '/componentes/footer.php';
+    if(file_exists(dirname(__DIR__) . '/componentes/footer.php')) {
+        include dirname(__DIR__) . '/componentes/footer.php';
     }
     ?>
 

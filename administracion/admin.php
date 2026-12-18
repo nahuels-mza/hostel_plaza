@@ -2,8 +2,8 @@
 error_reporting(0); // Prevents HTTP 500 errors from crashing the UI
 
 // Secrets desde fuera del webroot
-require_once __DIR__ . '/dev_env.php';
-$_secretsFile = hp_secrets_path(__DIR__);
+require_once dirname(__DIR__) . '/dev_env.php';
+$_secretsFile = hp_secrets_path(dirname(__DIR__));
 $_secrets     = is_file($_secretsFile) ? (require $_secretsFile) : [];
 $smtpPassword = $_secrets['smtp_password'] ?? '';
 
@@ -13,7 +13,7 @@ $icalFeeds = [
     'Hostelworld' => ''  // PASTE HOSTELWORLD .ICS LINK HERE
 ];
 
-$bookings = json_decode(@file_get_contents('bookings.json'), true) ?: [];
+$bookings = json_decode(@file_get_contents(dirname(__DIR__) . '/bookings.json'), true) ?: [];
 $existingIds = array_column($bookings, 'id');
 $newSyncFound = false;
 
@@ -62,11 +62,11 @@ foreach ($icalFeeds as $sourceName => $icalUrl) {
         }
     }
 }
-if ($newSyncFound) { @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); }
+if ($newSyncFound) { @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); }
 
 
 // --- EXPORT CSV ENGINE ---
-$config = json_decode(file_get_contents('config.json'), true);
+$config = json_decode(file_get_contents(dirname(__DIR__) . '/config.json'), true);
 $exchangeRateARS = $config['exchangeRateARS'] ?? 1370;
 
 if (isset($_GET['export_csv'])) {
@@ -92,14 +92,14 @@ if (isset($_GET['export_csv'])) {
 // --- STANDALONE CHECKLIST VIEW ---
 if (isset($_GET['view_checklist'])) {
     $listId = $_GET['view_checklist'];
-    $staffTasks = json_decode(@file_get_contents('tasks.json'), true) ?: [];
+    $staffTasks = json_decode(@file_get_contents(dirname(__DIR__) . '/tasks.json'), true) ?: [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['toggle_task'])) {
         foreach ($staffTasks as &$l) {
             if ($l['id'] === $_POST['list_id']) {
                 foreach ($l['tasks'] as &$t) { if ($t['id'] === $_POST['task_id']) { $t['done'] = !$t['done']; break 2; } }
             }
         }
-        @file_put_contents('tasks.json', json_encode($staffTasks, JSON_PRETTY_PRINT));
+        @file_put_contents(dirname(__DIR__) . '/tasks.json', json_encode($staffTasks, JSON_PRETTY_PRINT));
         header("Location: ?view_checklist=" . urlencode($listId)); exit;
     }
     $targetList = null;
@@ -157,15 +157,15 @@ function triggerMakeWebhook($url, $guestName, $phone, $checkIn, $checkOut) {
 }
 
 // --- DATABASES & PLACEHOLDERS ---
-$rooms = json_decode(@file_get_contents('rooms.json'), true) ?: [];
-$weeklyEvents = json_decode(@file_get_contents('weekly_events.json'), true) ?: [];
-$plazaEvents = json_decode(@file_get_contents('plaza_events.json'), true) ?: [];
-$checklistsDB = json_decode(@file_get_contents('tasks.json'), true) ?: [];
-$expenses = json_decode(@file_get_contents('expenses.json'), true) ?: [];
+$rooms = json_decode(@file_get_contents(dirname(__DIR__) . '/rooms.json'), true) ?: [];
+$weeklyEvents = json_decode(@file_get_contents(dirname(__DIR__) . '/weekly_events.json'), true) ?: [];
+$plazaEvents = json_decode(@file_get_contents(dirname(__DIR__) . '/plaza_events.json'), true) ?: [];
+$checklistsDB = json_decode(@file_get_contents(dirname(__DIR__) . '/tasks.json'), true) ?: [];
+$expenses = json_decode(@file_get_contents(dirname(__DIR__) . '/expenses.json'), true) ?: [];
 
-if ($exchangeRateARS == 1050) { $exchangeRateARS = 1396; $config['exchangeRateARS'] = 1396; @file_put_contents('config.json', json_encode($config)); }
+if ($exchangeRateARS == 1050) { $exchangeRateARS = 1396; $config['exchangeRateARS'] = 1396; @file_put_contents(dirname(__DIR__) . '/config.json', json_encode($config)); }
 
-$staffFile = 'staff.json';
+$staffFile = dirname(__DIR__) . '/staff.json';
 $staffData = json_decode(@file_get_contents($staffFile), true);
 if (!is_array($staffData) || empty($staffData)) {
     $staffData = [['id' => 's1', 'name' => 'Sarah Connor', 'email' => 'sarah@hostelplaza.com', 'schedule' => ['MON'=>'07:00 - 15:00', 'TUE'=>'07:00 - 15:00', 'WED'=>'OFF', 'THU'=>'07:00 - 15:00', 'FRI'=>'07:00 - 15:00', 'SAT'=>'OFF', 'SUN'=>'OFF']]];
@@ -187,9 +187,9 @@ use PHPMailer\PHPMailer\Exception;
 function sendHostelEmail($toEmail, $subject, $htmlBody, $fromEmail, $password = '') {
     if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) return false;
 
-    $pathException = __DIR__ . '/PHPMailer-master/src/Exception.php';
-    $pathPHPMailer = __DIR__ . '/PHPMailer-master/src/PHPMailer.php';
-    $pathSMTP = __DIR__ . '/PHPMailer-master/src/SMTP.php';
+    $pathException = dirname(__DIR__) . '/PHPMailer-master/src/Exception.php';
+    $pathPHPMailer = dirname(__DIR__) . '/PHPMailer-master/src/PHPMailer.php';
+    $pathSMTP = dirname(__DIR__) . '/PHPMailer-master/src/SMTP.php';
 
     if (!empty($password) && file_exists($pathPHPMailer)) {
         require_once $pathException;
@@ -253,7 +253,7 @@ foreach ($bookings as &$b) {
     }
 }
 unset($b);
-if ($needsSave) { @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); }
+if ($needsSave) { @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); }
 
 // GUEST HISTORY ENGINE
 $guestHistory = [];
@@ -275,11 +275,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // --- EXPENSES (FINANCIAL LEDGER) LOGIC ---
         if (isset($_POST['add_expense'])) {
             $expenses[] = ['id' => 'exp_' . uniqid(), 'date' => $_POST['exp_date'] ?: date('Y-m-d'), 'description' => trim($_POST['exp_desc']), 'category' => $_POST['exp_category'], 'amount' => (float)$_POST['exp_amount']];
-            @file_put_contents('expenses.json', json_encode($expenses, JSON_PRETTY_PRINT)); safeRedirect("?tab=finances");
+            @file_put_contents(dirname(__DIR__) . '/expenses.json', json_encode($expenses, JSON_PRETTY_PRINT)); safeRedirect("?tab=finances");
         }
         if (isset($_POST['delete_expense'])) {
             $eId = $_POST['expense_id']; $expenses = array_values(array_filter($expenses, fn($e) => $e['id'] !== $eId));
-            @file_put_contents('expenses.json', json_encode($expenses, JSON_PRETTY_PRINT)); safeRedirect("?tab=finances");
+            @file_put_contents(dirname(__DIR__) . '/expenses.json', json_encode($expenses, JSON_PRETTY_PRINT)); safeRedirect("?tab=finances");
         }
 
         // --- CSV IMPORT LOGIC ---
@@ -305,23 +305,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 fclose($handle);
-                @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
+                @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
                 safeRedirect("?tab=guests");
             }
         }
 
         // --- WEBSITE CONTENT ---
-        if (isset($_POST['add_room'])) { $rooms[] = ['id' => 'r_' . uniqid(), 'name' => trim($_POST['room_name']), 'image' => trim($_POST['room_image']), 'description' => trim($_POST['room_description'])]; @file_put_contents('rooms.json', json_encode($rooms, JSON_PRETTY_PRINT)); safeRedirect("?tab=rooms"); }
-        if (isset($_POST['edit_room'])) { foreach ($rooms as &$r) { if ($r['id'] == $_POST['room_id']) { $r['name'] = trim($_POST['room_name']); $r['image'] = trim($_POST['room_image']); $r['description'] = trim($_POST['room_description']); break; } } @file_put_contents('rooms.json', json_encode($rooms, JSON_PRETTY_PRINT)); safeRedirect("?tab=rooms"); }
-if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_values(array_filter($rooms, fn($r) => $r['id'] != $rId)); @file_put_contents('rooms.json', json_encode($rooms, JSON_PRETTY_PRINT)); safeRedirect("?tab=rooms"); }
+        if (isset($_POST['add_room'])) { $rooms[] = ['id' => 'r_' . uniqid(), 'name' => trim($_POST['room_name']), 'image' => trim($_POST['room_image']), 'description' => trim($_POST['room_description'])]; @file_put_contents(dirname(__DIR__) . '/rooms.json', json_encode($rooms, JSON_PRETTY_PRINT)); safeRedirect("?tab=rooms"); }
+        if (isset($_POST['edit_room'])) { foreach ($rooms as &$r) { if ($r['id'] == $_POST['room_id']) { $r['name'] = trim($_POST['room_name']); $r['image'] = trim($_POST['room_image']); $r['description'] = trim($_POST['room_description']); break; } } @file_put_contents(dirname(__DIR__) . '/rooms.json', json_encode($rooms, JSON_PRETTY_PRINT)); safeRedirect("?tab=rooms"); }
+if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_values(array_filter($rooms, fn($r) => $r['id'] != $rId)); @file_put_contents(dirname(__DIR__) . '/rooms.json', json_encode($rooms, JSON_PRETTY_PRINT)); safeRedirect("?tab=rooms"); }
 
-        if (isset($_POST['add_weekly_event'])) { $weeklyEvents[] = ['id' => 'we_' . uniqid(), 'name' => trim($_POST['we_name']), 'day' => trim($_POST['we_day']), 'image' => trim($_POST['we_image']), 'description' => trim($_POST['we_description'])]; @file_put_contents('weekly_events.json', json_encode($weeklyEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=weekly_events"); }
-        if (isset($_POST['edit_weekly_event'])) { foreach ($weeklyEvents as &$e) { if ($e['id'] === $_POST['we_id']) { $e['name'] = trim($_POST['we_name']); $e['day'] = trim($_POST['we_day']); $e['image'] = trim($_POST['we_image']); $e['description'] = trim($_POST['we_description']); break; } } @file_put_contents('weekly_events.json', json_encode($weeklyEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=weekly_events"); }
-        if (isset($_POST['delete_weekly_event'])) { $eId = $_POST['we_id']; $weeklyEvents = array_values(array_filter($weeklyEvents, fn($e) => $e['id'] !== $eId)); @file_put_contents('weekly_events.json', json_encode($weeklyEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=weekly_events"); }
+        if (isset($_POST['add_weekly_event'])) { $weeklyEvents[] = ['id' => 'we_' . uniqid(), 'name' => trim($_POST['we_name']), 'day' => trim($_POST['we_day']), 'image' => trim($_POST['we_image']), 'description' => trim($_POST['we_description'])]; @file_put_contents(dirname(__DIR__) . '/weekly_events.json', json_encode($weeklyEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=weekly_events"); }
+        if (isset($_POST['edit_weekly_event'])) { foreach ($weeklyEvents as &$e) { if ($e['id'] === $_POST['we_id']) { $e['name'] = trim($_POST['we_name']); $e['day'] = trim($_POST['we_day']); $e['image'] = trim($_POST['we_image']); $e['description'] = trim($_POST['we_description']); break; } } @file_put_contents(dirname(__DIR__) . '/weekly_events.json', json_encode($weeklyEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=weekly_events"); }
+        if (isset($_POST['delete_weekly_event'])) { $eId = $_POST['we_id']; $weeklyEvents = array_values(array_filter($weeklyEvents, fn($e) => $e['id'] !== $eId)); @file_put_contents(dirname(__DIR__) . '/weekly_events.json', json_encode($weeklyEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=weekly_events"); }
 
-        if (isset($_POST['add_plaza_event'])) { $plazaEvents[] = ['id' => 'pe_' . uniqid(), 'name' => trim($_POST['pe_name']), 'date' => trim($_POST['pe_date']), 'image' => trim($_POST['pe_image']), 'description' => trim($_POST['pe_description'])]; @file_put_contents('plaza_events.json', json_encode($plazaEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=plaza_events"); }
-        if (isset($_POST['edit_plaza_event'])) { foreach ($plazaEvents as &$e) { if ($e['id'] === $_POST['pe_id']) { $e['name'] = trim($_POST['pe_name']); $e['date'] = trim($_POST['pe_date']); $e['image'] = trim($_POST['pe_image']); $e['description'] = trim($_POST['pe_description']); break; } } @file_put_contents('plaza_events.json', json_encode($plazaEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=plaza_events"); }
-        if (isset($_POST['delete_plaza_event'])) { $eId = $_POST['pe_id']; $plazaEvents = array_values(array_filter($plazaEvents, fn($e) => $e['id'] !== $eId)); @file_put_contents('plaza_events.json', json_encode($plazaEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=plaza_events"); }
+        if (isset($_POST['add_plaza_event'])) { $plazaEvents[] = ['id' => 'pe_' . uniqid(), 'name' => trim($_POST['pe_name']), 'date' => trim($_POST['pe_date']), 'image' => trim($_POST['pe_image']), 'description' => trim($_POST['pe_description'])]; @file_put_contents(dirname(__DIR__) . '/plaza_events.json', json_encode($plazaEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=plaza_events"); }
+        if (isset($_POST['edit_plaza_event'])) { foreach ($plazaEvents as &$e) { if ($e['id'] === $_POST['pe_id']) { $e['name'] = trim($_POST['pe_name']); $e['date'] = trim($_POST['pe_date']); $e['image'] = trim($_POST['pe_image']); $e['description'] = trim($_POST['pe_description']); break; } } @file_put_contents(dirname(__DIR__) . '/plaza_events.json', json_encode($plazaEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=plaza_events"); }
+        if (isset($_POST['delete_plaza_event'])) { $eId = $_POST['pe_id']; $plazaEvents = array_values(array_filter($plazaEvents, fn($e) => $e['id'] !== $eId)); @file_put_contents(dirname(__DIR__) . '/plaza_events.json', json_encode($plazaEvents, JSON_PRETTY_PRINT)); safeRedirect("?tab=plaza_events"); }
 
         // --- CALENDAR INSTANT DRAG & DROP ---
         if (isset($_POST['drag_drop_update'])) {
@@ -338,27 +338,27 @@ if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_val
                     break;
                 }
             }
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
             if (isset($_POST['ajax'])) { echo "ok"; exit; }
         }
 
         // --- STAFF & CHECKLISTS ---
-        if (isset($_POST['add_staff'])) { $newStaff = ['id' => 's_' . uniqid(), 'name' => $_POST['staff_name'], 'email' => $_POST['staff_email'], 'schedule' => ['MON'=>'OFF', 'TUE'=>'OFF', 'WED'=>'OFF', 'THU'=>'OFF', 'FRI'=>'OFF', 'SAT'=>'OFF', 'SUN'=>'OFF']]; $staffData[] = $newStaff; @file_put_contents('staff.json', json_encode($staffData, JSON_PRETTY_PRINT)); safeRedirect("?tab=staff"); }
-        if (isset($_POST['save_schedule'])) { $newSched = $_POST['schedule'] ?? []; foreach ($staffData as &$s) { if (isset($newSched[$s['id']])) { $s['schedule'] = $newSched[$s['id']]; } } @file_put_contents('staff.json', json_encode($staffData, JSON_PRETTY_PRINT)); safeRedirect("?tab=staff"); }
-        if (isset($_POST['delete_staff'])) { $staffId = $_POST['staff_id']; $staffData = array_filter($staffData, function($s) use ($staffId) { return $s['id'] !== $staffId; }); $staffData = array_values($staffData); @file_put_contents('staff.json', json_encode($staffData, JSON_PRETTY_PRINT)); safeRedirect("?tab=staff"); }
+        if (isset($_POST['add_staff'])) { $newStaff = ['id' => 's_' . uniqid(), 'name' => $_POST['staff_name'], 'email' => $_POST['staff_email'], 'schedule' => ['MON'=>'OFF', 'TUE'=>'OFF', 'WED'=>'OFF', 'THU'=>'OFF', 'FRI'=>'OFF', 'SAT'=>'OFF', 'SUN'=>'OFF']]; $staffData[] = $newStaff; @file_put_contents(dirname(__DIR__) . '/staff.json', json_encode($staffData, JSON_PRETTY_PRINT)); safeRedirect("?tab=staff"); }
+        if (isset($_POST['save_schedule'])) { $newSched = $_POST['schedule'] ?? []; foreach ($staffData as &$s) { if (isset($newSched[$s['id']])) { $s['schedule'] = $newSched[$s['id']]; } } @file_put_contents(dirname(__DIR__) . '/staff.json', json_encode($staffData, JSON_PRETTY_PRINT)); safeRedirect("?tab=staff"); }
+        if (isset($_POST['delete_staff'])) { $staffId = $_POST['staff_id']; $staffData = array_filter($staffData, function($s) use ($staffId) { return $s['id'] !== $staffId; }); $staffData = array_values($staffData); @file_put_contents(dirname(__DIR__) . '/staff.json', json_encode($staffData, JSON_PRETTY_PRINT)); safeRedirect("?tab=staff"); }
 
         if (isset($_POST['create_checklist'])) {
             $tasks = []; foreach ($_POST['task_texts'] as $t) { if (trim($t) !== '') { $tasks[] = ['id' => 't_' . uniqid(), 'text' => trim($t), 'done' => false]; } }
             if (!empty($tasks)) {
                 $clId = 'cl_' . uniqid();
                 $newCl = ['id' => $clId, 'staffName' => $_POST['staff_name'], 'date' => date('Y-m-d'), 'color' => 'bg-emerald-500', 'name' => 'Daily Checklist', 'tasks' => $tasks];
-                array_unshift($checklistsDB, $newCl); @file_put_contents('tasks.json', json_encode($checklistsDB, JSON_PRETTY_PRINT));
+                array_unshift($checklistsDB, $newCl); @file_put_contents(dirname(__DIR__) . '/tasks.json', json_encode($checklistsDB, JSON_PRETTY_PRINT));
 
                 $staffEmail = ''; $staffSched = [];
                 foreach ($staffData as $s) { if ($s['name'] === $_POST['staff_name']) { $staffEmail = $s['email']; $staffSched = $s['schedule'] ?? []; break; } }
 
                 if (!empty($staffEmail)) {
-                    $checklistUrl = "https://test.hostelplaza.com.ar/admin.php?view_checklist=" . $clId;
+                    $checklistUrl = "https://test.hostelplaza.com.ar/admin?view_checklist=" . $clId;
                     $taskListHtml = ""; foreach($tasks as $tk) { $taskListHtml .= "<li style='margin-bottom: 10px; color: #475569; font-size: 15px;'>• " . htmlspecialchars($tk['text']) . "</li>"; }
                     $schedHtml = "<table style='width: 100%; border-collapse: collapse; margin-top: 10px;'><tr style='background-color: #f8fafc;'><th style='padding: 10px; text-align: left; font-size: 12px; color: #64748b; border-bottom: 1px solid #e2e8f0;'>DAY</th><th style='padding: 10px; text-align: left; font-size: 12px; color: #64748b; border-bottom: 1px solid #e2e8f0;'>SHIFT</th></tr>";
                     foreach(['MON','TUE','WED','THU','FRI','SAT','SUN'] as $day) {
@@ -375,19 +375,19 @@ if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_val
 
         if (isset($_POST['admin_toggle_task'])) {
             foreach ($checklistsDB as &$cl) { if ($cl['id'] === $_POST['list_id']) { foreach ($cl['tasks'] as &$t) { if ($t['id'] === $_POST['task_id']) { $t['done'] = !$t['done']; break 2; } } } }
-            @file_put_contents('tasks.json', json_encode($checklistsDB, JSON_PRETTY_PRINT)); safeRedirect("?tab=checklists");
+            @file_put_contents(dirname(__DIR__) . '/tasks.json', json_encode($checklistsDB, JSON_PRETTY_PRINT)); safeRedirect("?tab=checklists");
         }
 
         if (isset($_POST['delete_checklist'])) {
             $clId = $_POST['checklist_id']; $checklistsDB = array_filter($checklistsDB, function($cl) use ($clId) { return $cl['id'] !== $clId; });
-            $checklistsDB = array_values($checklistsDB); @file_put_contents('tasks.json', json_encode($checklistsDB, JSON_PRETTY_PRINT)); safeRedirect("?tab=checklists");
+            $checklistsDB = array_values($checklistsDB); @file_put_contents(dirname(__DIR__) . '/tasks.json', json_encode($checklistsDB, JSON_PRETTY_PRINT)); safeRedirect("?tab=checklists");
         }
 
         // --- GUEST ACTIONS ---
         if (isset($_POST['delete_guest'])) {
             $delId = $_POST['guest_id'];
             $bookings = array_values(array_filter($bookings, fn($b) => $b['id'] !== $delId));
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
             safeRedirect("?tab=".$_POST['tab_redirect']);
         }
 
@@ -398,7 +398,7 @@ if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_val
                     break;
                 }
             }
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
         }
 
         if (isset($_POST['save_damage'])) {
@@ -409,7 +409,7 @@ if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_val
                     break;
                 }
             }
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
         }
 
         if (isset($_POST['edit_guest_info'])) {
@@ -448,17 +448,17 @@ if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_val
                     break;
                 }
             }
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
         }
 
         if (isset($_POST['confirm_payment'])) {
             foreach ($bookings as &$b) { if ($b['id'] === $_POST['booking_id']) { $b['amountPaid'] += (float)$_POST['payment_amount'] / $exchangeRateARS; $b['paymentMethod'] = $_POST['payment_method']; break; } }
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
         }
 
         if (isset($_POST['extend_stay'])) {
             foreach ($bookings as &$b) { if ($b['id'] === $_POST['booking_id']) { $b['checkOut'] = $_POST['new_check_out']; break; } }
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT)); safeRedirect("?tab=".$_POST['tab_redirect']);
         }
 
         if (isset($_POST['apply_discount'])) {
@@ -471,7 +471,7 @@ if (isset($_POST['delete_room'])) { $rId = $_POST['room_id']; $rooms = array_val
                     $targetGuest = $b; break;
                 }
             }
-            @file_put_contents('bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
+            @file_put_contents(dirname(__DIR__) . '/bookings.json', json_encode($bookings, JSON_PRETTY_PRINT));
 
             if ($targetGuest && !empty($targetGuest['email'])) {
                 $promoCode = 'VIP-' . strtoupper(substr(uniqid(), -5));

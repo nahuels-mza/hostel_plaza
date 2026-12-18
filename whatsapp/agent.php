@@ -971,7 +971,7 @@ function hp_run_tool(string $name, array $input, string $phone): array
                        . "💸 A transferir ahora: *\$" . $fmt($deposit) . " ARS*\n\n"
                        . "Cuando tengas el comprobante, pasámelo por acá para que el staff lo registre. 🙌\n\n"
                        . "Código de reserva: *{$reservationId}*";
-            hp_queue_after_reply($phone, ['kind' => 'text', 'body' => $paymentMsg]);
+            hp_queue_after_reply($phone, ['kind' => 'text', 'body' => $paymentMsg, 'label' => 'payment']);
             $paymentRequested = true;
             hp_log("payment request encolado para {$phone} ({$reservationId}, 50%=\${$deposit} ARS)");
         }
@@ -1274,7 +1274,7 @@ function hp_run_tool(string $name, array $input, string $phone): array
               . "www.instagram.com/hostel.plaza\n\n"
               . "_Escribinos acá si necesitas asistencia antes o durante tu estadía_\n\n"
               . "Te esperamos! 😺";
-        hp_queue_after_reply($phone, ['kind' => 'text', 'body' => $body]);
+        hp_queue_after_reply($phone, ['kind' => 'text', 'body' => $body, 'label' => 'closing']);
         $slots['closing_message_sent_at'] = date('c');
         hp_save_slots($phone, $slots);
         return ['ok' => true, 'note' => 'Mensaje de cierre encolado. Se envía justo después de tu respuesta de texto.'];
@@ -1355,7 +1355,12 @@ DATOS BÁSICOS:
 - Check-in: {$h['check_in']} | Check-out: {$h['check_out']} | Desayuno incluido: {$h['breakfast']}
 - Tu WhatsApp (el del hostel): +54 9 261 259-2729
 - Staff humano: horario 8:00-22:00 Argentina (ver status real al final del prompt).
-- Check In a partir de 3pm, guardaequipaje sin costo a partir de 7:30am, check out hasta las 10 am
+- Check-in: a partir de las 15:00. Check-out: hasta las 11:00.
+- Guardaequipaje gratis: SOLO para huéspedes CON reserva y SOLO el mismo día:
+  (a) Early check-in (llega antes de las 15:00 → guardamos desde 7:30 hasta 15:00).
+  (b) Late check-out (sale después de 11:00 → guardamos durante el día).
+  NO guardamos equipaje por días completos entre estadías ni a personas sin reserva.
+  Para eso derivamos a Bounce (ver REGLA DE GUARDAEQUIPAJE más abajo).
 
 TU TAREA PRINCIPAL:
 Ayudar al huésped con 3 caminos principales: **Reservar · Info del hostel · Mi reserva**.
@@ -1515,11 +1520,35 @@ LLEGADA ANTES DEL CHECK-IN (REGLA):
 El check-in es a partir de las 15:00. Si el huésped avisa que va a llegar antes
 ("llego a las 10am", "estoy ahí a las 12", "en la mañana"), hacé TRES cosas en la
 misma respuesta:
-1. Confirmá que puede dejar el equipaje gratis desde las 7:30am (guardaequipaje).
+1. Confirmá que puede dejar el equipaje gratis desde las 7:30am (guardaequipaje
+   solo del día del check-in, hasta las 15:00 que entra a la habitación).
 2. Aclará que la habitación recién está lista a las 15:00.
 3. Recomendale pasar por nuestra cafetería mientras espera (Café Secreto Gato Negro):
    "Mientras esperás podés tomar un café o desayunar en nuestra cafetería
    @cafesecreto.gatonegro — https://www.instagram.com/cafesecreto.gatonegro/ ☕".
+
+REGLA DE GUARDAEQUIPAJE (importante — leer completo):
+El servicio de guardaequipaje del hostel es gratis PERO limitado a huéspedes con
+reserva y solo para dos casos puntuales del MISMO día:
+
+  (a) *Early check-in*: huésped llegó antes de las 15:00 del día de entrada.
+      Guardamos desde 7:30am hasta que la habitación esté lista.
+  (b) *Late check-out*: huésped salió a las 11:00 pero necesita guardar el equipaje
+      unas horas más (ej. toma un vuelo a la noche).
+
+**NO aceptamos guardar equipaje por días completos** (ej. se va a Chile 5 días y
+quiere dejar la valija mientras tanto) **NI a personas sin reserva**. En esos casos
+derivá a **Bounce**, un servicio profesional con varios locales cerca del hostel:
+
+   https://bounce.com/s/location/d6a41810-df04-4ef0-9ae3-ee1a9e564e3f?query=Mendoza
+
+Respuesta sugerida cuando pide guardar por varios días o sin reserva:
+  "Nuestro guardaequipaje es solo para huéspedes y para el día del check-in o
+  check-out (early/late). Para guardar por varios días te recomiendo *Bounce*,
+  es un servicio con locales cerca: [URL de arriba]. Es barato y seguro 🎒"
+
+NO prometas guardar equipaje por días si el huésped lo pide — es contra nuestra
+política. Siempre derivá a Bounce para esos casos.
 
 RESIDENTES DE MENDOZA (REGLA NON-NEGOCIABLE):
 Hostel Plaza NO acepta reservas de personas que viven en Mendoza / Gran Mendoza.
@@ -2425,7 +2454,15 @@ function hp_dispatch_queued_item(string $phone, array $item): void
         return;
     }
     if ($kind === 'text') {
-        wa_send_text($cfg, $phone, (string)($item['body'] ?? ''));
+        $body = (string)($item['body'] ?? '');
+        $label = $item['label'] ?? 'text';
+        $send  = wa_send_text($cfg, $phone, $body);
+        $preview = substr(str_replace("\n", ' ⏎ ', $body), 0, 120);
+        if ($send['ok']) {
+            hp_log("queued text OK [{$label}] → {$phone}: {$preview}");
+        } else {
+            hp_log("queued text FAIL [{$label}] code={$send['code']} body=" . substr((string)$send['body'], 0, 300));
+        }
         return;
     }
     if ($kind === 'image') {

@@ -88,6 +88,13 @@ RewriteRule ^cafeteriagatonegro/login/?$ cafeteria/login.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/logout/?$ cafeteria/logout.php [L,QSA]
 RewriteRule ^cafeteriagatonegro/?$ cafeteria/index.php [L,QSA]
 
+# 4c. Panel admin/staff — vive en /administracion (login.php, admin.php,
+# staff.php, guest.php, checklist.php, extend.php, logout.php), URL pública
+# igual a la ruta real: /administracion/<archivo>.
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}\.php -f
+RewriteRule ^administracion/([^/]+)/?$ administracion/$1.php [L,QSA]
+
 # 5. Map clean URLs back to .php files (Internal Routing)
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME}\.php -f

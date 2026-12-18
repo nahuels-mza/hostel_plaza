@@ -57,7 +57,7 @@ $icalFeeds = [
     'Hostelworld' => ''  // PASTE HOSTELWORLD .ICS LINK HERE
 ];
 
-$bookingsFile = 'bookings.json';
+$bookingsFile = dirname(__DIR__) . '/bookings.json';
 if (!file_exists($bookingsFile)) { file_put_contents($bookingsFile, json_encode([], JSON_PRETTY_PRINT)); }
 $bookings = json_decode(@file_get_contents($bookingsFile), true) ?: [];
 $existingIds = array_column($bookings, 'id');
@@ -99,7 +99,7 @@ foreach ($icalFeeds as $sourceName => $icalUrl) {
 if ($newSyncFound) { @file_put_contents($bookingsFile, json_encode($bookings, JSON_PRETTY_PRINT)); }
 
 // --- STAFF SCHEDULE DATABASE (READ-ONLY FOR STAFF) ---
-$staffFile = 'staff.json';
+$staffFile = dirname(__DIR__) . '/staff.json';
 if (!file_exists($staffFile)) {
     file_put_contents($staffFile, json_encode([], JSON_PRETTY_PRINT));
 }
@@ -107,7 +107,7 @@ $staffData = json_decode(@file_get_contents($staffFile), true) ?: [];
 $daysOfWeek = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
 // --- CONFIGURATION ---
-$config = json_decode(@file_get_contents('config.json'), true) ?: ["exchangeRateARS" => 1396];
+$config = json_decode(@file_get_contents(dirname(__DIR__) . '/config.json'), true) ?: ["exchangeRateARS" => 1396];
 $exchangeRateARS = isset($config['exchangeRateARS']) && (float)$config['exchangeRateARS'] > 0 ? (float)$config['exchangeRateARS'] : 1396;
 $today = date('Y-m-d');
 
@@ -279,7 +279,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $activeTab = $_GET['tab'] ?? 'overview';
 
 // --- ROOMS DATABASE ---
-$roomsFile = 'rooms.json';
+$roomsFile = dirname(__DIR__) . '/rooms.json';
 if (!file_exists($roomsFile)) {
     $defaultRooms = [
         [ "id" => "1", "name" => "Double Room with Shared Bathroom", "price" => "From $35", "capacity" => 3 ],
