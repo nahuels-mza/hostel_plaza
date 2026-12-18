@@ -127,17 +127,17 @@ function hp_mail_booking(array $b, string $roomName, float $totalARS, int $night
     if ($deposit) {
         $fDeposit = 'AR$ ' . number_format((float)$deposit['amount'], 0, ',', '.');
         $depositBlockHtml = "
-        <div style='background:#fff4ed;border:1px solid #f0c9ae;border-radius:12px;padding:18px 20px;margin-bottom:28px;'>
-            <h3 style='color:#8f4426;margin:0 0 8px;font-size:16px;'>{$t['depositTitle']}</h3>
-            <p style='font-size:14px;margin:0 0 12px;'>{$t['depositIntro']}</p>
-            <p style='margin:0 0 14px;font-size:20px;font-weight:bold;color:#c2572f;'>{$t['depositAmount']}: {$fDeposit}</p>
+        <div style='background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:18px 20px;margin-bottom:28px;'>
+            <h3 style='color:#92400e;margin:0 0 8px;font-size:16px;'>{$t['depositTitle']}</h3>
+            <p style='font-size:14px;margin:0 0 12px;color:#92400e;'>{$t['depositIntro']}</p>
+            <p style='margin:0 0 14px;font-size:20px;font-weight:bold;color:#1c5457;'>{$t['depositAmount']}: {$fDeposit}</p>
             <table style='width:100%;border-collapse:collapse;margin-bottom:10px;'>
-                <tr><td style='padding:6px 0;color:#8f4426;width:40%;'>{$t['depositTransfer']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['alias']}</td></tr>
-                <tr><td style='padding:6px 0;color:#8f4426;'>{$t['depositAlias']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['alias']}</td></tr>
-                <tr><td style='padding:6px 0;color:#8f4426;'>{$t['depositHolder']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['titular']}</td></tr>
-                <tr><td style='padding:6px 0;color:#8f4426;'>{$t['depositCvu']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;font-family:monospace;'>{$deposit['cvu']}</td></tr>
+                <tr><td style='padding:6px 0;color:#92400e;width:40%;'>{$t['depositTransfer']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['alias']}</td></tr>
+                <tr><td style='padding:6px 0;color:#92400e;'>{$t['depositAlias']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['alias']}</td></tr>
+                <tr><td style='padding:6px 0;color:#92400e;'>{$t['depositHolder']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;'>{$deposit['titular']}</td></tr>
+                <tr><td style='padding:6px 0;color:#92400e;'>{$t['depositCvu']}</td><td style='padding:6px 0;font-weight:bold;text-align:right;font-family:monospace;'>{$deposit['cvu']}</td></tr>
             </table>
-            <p style='font-size:13px;color:#8f4426;margin:0;'>{$t['depositFollowup']}</p>
+            <p style='font-size:13px;color:#92400e;margin:0;'>{$t['depositFollowup']}</p>
         </div>";
 
         $depositBlockAlt = "\n" . strtoupper($t['depositTitle']) . "\n"

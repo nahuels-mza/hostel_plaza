@@ -754,16 +754,16 @@ $seo = [
                             'followup' => "Once you've transferred it, reply on WhatsApp with the receipt so we can confirm your reservation.",
                         ];
                         ?>
-                        <div class="bg-orange-50 border border-orange-200 rounded-2xl p-5 mb-6 text-left">
-                            <p class="text-sm font-bold text-orange-800 mb-1"><?php echo htmlspecialchars($depositCopy['title']); ?></p>
-                            <p class="text-xs text-orange-700 mb-3"><?php echo htmlspecialchars($depositCopy['intro']); ?></p>
+                        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 mb-6 text-left">
+                            <p class="text-sm font-bold text-amber-800 mb-1"><?php echo htmlspecialchars($depositCopy['title']); ?></p>
+                            <p class="text-xs text-amber-700 mb-3"><?php echo htmlspecialchars($depositCopy['intro']); ?></p>
                             <p class="text-lg font-bold text-teal mb-3"><?php echo htmlspecialchars($depositCopy['amount']); ?>: AR$ <?php echo number_format($depositInfo['amount'], 0, ',', '.'); ?></p>
-                            <div class="bg-white border border-orange-100 rounded-xl p-3 text-xs space-y-1">
-                                <div class="flex justify-between"><span class="text-orange-700"><?php echo htmlspecialchars($depositCopy['transfer']); ?></span><strong><?php echo htmlspecialchars($depositInfo['alias']); ?></strong></div>
-                                <div class="flex justify-between"><span class="text-orange-700"><?php echo htmlspecialchars($depositCopy['holder']); ?></span><strong><?php echo htmlspecialchars($depositInfo['titular']); ?></strong></div>
-                                <div class="flex justify-between"><span class="text-orange-700"><?php echo htmlspecialchars($depositCopy['cvu']); ?></span><strong class="font-mono"><?php echo htmlspecialchars($depositInfo['cvu']); ?></strong></div>
+                            <div class="bg-white border border-amber-100 rounded-xl p-3 text-xs space-y-1">
+                                <div class="flex justify-between"><span class="text-amber-700"><?php echo htmlspecialchars($depositCopy['transfer']); ?></span><strong><?php echo htmlspecialchars($depositInfo['alias']); ?></strong></div>
+                                <div class="flex justify-between"><span class="text-amber-700"><?php echo htmlspecialchars($depositCopy['holder']); ?></span><strong><?php echo htmlspecialchars($depositInfo['titular']); ?></strong></div>
+                                <div class="flex justify-between"><span class="text-amber-700"><?php echo htmlspecialchars($depositCopy['cvu']); ?></span><strong class="font-mono"><?php echo htmlspecialchars($depositInfo['cvu']); ?></strong></div>
                             </div>
-                            <p class="text-xs text-orange-700 mt-3"><?php echo htmlspecialchars($depositCopy['followup']); ?></p>
+                            <p class="text-xs text-amber-700 mt-3"><?php echo htmlspecialchars($depositCopy['followup']); ?></p>
                         </div>
                     <?php endif; ?>
 
